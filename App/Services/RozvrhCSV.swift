@@ -99,7 +99,7 @@ enum RozvrhCSV {
     static func novePredmety(_ vysledek: Vysledek, v rozvrhu: Rozvrh) -> [String] {
         var videne = Set<String>()
         var nove: [String] = []
-        for radek in vysledek.radky where rozvrh.predmet(nazev: radek.predmet) == nil {
+        for radek in vysledek.radky where rozvrhu.predmet(nazev: radek.predmet) == nil {
             if videne.insert(radek.predmet.lowercased()).inserted {
                 nove.append(radek.predmet)
             }
