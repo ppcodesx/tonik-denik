@@ -1,0 +1,11 @@
+.DS_Store
+xcuserdata/
+*.xcodeproj/
+*.xcworkspace/
+DerivedData/
+build/
+build-output/
+design-private/
+Support/Info.plist
+*.ipa
+Prompt pro Claude Code Windows.md

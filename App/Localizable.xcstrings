@@ -1,0 +1,15 @@
+{
+  "sourceLanguage" : "cs",
+  "strings" : {
+    "Deník" : {
+      "extractionState" : "manual"
+    },
+    "Kostra aplikace. Úkoly přibydou v dalším milníku." : {
+      "extractionState" : "manual"
+    },
+    "Zatím tu nejsou žádné úkoly" : {
+      "extractionState" : "manual"
+    }
+  },
+  "version" : "1.0"
+}
