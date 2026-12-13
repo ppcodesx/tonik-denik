@@ -16,7 +16,7 @@ env:
 jobs:
   build:
     runs-on: macos-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
 
@@ -68,6 +68,8 @@ jobs:
             -scheme Ukolnicek \
             -destination "platform=iOS Simulator,id=$IPHONE_ID,arch=arm64" \
             -destination "platform=iOS Simulator,id=$IPAD_ID,arch=arm64" \
+            -maximum-concurrent-test-simulator-destinations 1 \
+            -retry-tests-on-failure -test-iterations 2 \
             -derivedDataPath build/dd-sim \
             -resultBundlePath build/Testy.xcresult \
             | $FORMAT

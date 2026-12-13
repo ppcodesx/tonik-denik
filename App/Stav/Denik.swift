@@ -82,8 +82,7 @@ extension Denik {
     }
 
     static func ukazkoveUkoly() -> [Ukol] {
-        var kalendar = Calendar(identifier: .gregorian)
-        kalendar.timeZone = TimeZone(identifier: "Europe/Prague") ?? .current
+        let kalendar = Calendar(identifier: .gregorian)
         func datum(_ den: Int, _ hodina: Int, _ minuta: Int) -> Date {
             kalendar.date(from: DateComponents(year: 2026, month: 12, day: den, hour: hodina, minute: minuta)) ?? .now
         }
