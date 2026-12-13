@@ -21,6 +21,10 @@ struct UkolEditorView: View {
     @State private var potvrditZruseni = false
     /// Nabídka konceptu už byla přijata nebo odmítnuta.
     @State private var konceptVyrizen = false
+    @State private var diktovani = Diktovani()
+    @State private var pulz = false
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.openURL) private var openURL
     @FocusState private var psani: Bool
 
     init(ukol: Ukol?) {
@@ -47,6 +51,11 @@ struct UkolEditorView: View {
                     nabidkaKonceptu(koncept)
                 }
                 pole
+                if diktovani.bezi {
+                    Label("Poslouchám. Diktování ukončíte klepnutím na mikrofon.", systemImage: "waveform")
+                        .font(.footnote)
+                        .accessibilityIdentifier("editor.posloucham")
+                }
                 Text(vytvoreno.map { "Napsáno " + CasoveStitky.datumCas($0) } ?? " ")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
@@ -76,6 +85,26 @@ struct UkolEditorView: View {
             }
             .onAppear {
                 if puvodni == nil { psani = true }
+            }
+            .onDisappear {
+                diktovani.zastav()
+            }
+            .onChange(of: scenePhase) { _, faze in
+                // Při odchodu do pozadí diktování ukončit.
+                if faze != .active { diktovani.zastav() }
+            }
+            .alert(
+                "Diktování",
+                isPresented: Binding(get: { diktovani.problem != nil }, set: { if !$0 { diktovani.problem = nil } })
+            ) {
+                if diktovani.problem?.vedeDoNastaveni == true {
+                    Button("Otevřít Nastavení") {
+                        if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+                    }
+                }
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(diktovani.problem?.zprava ?? "")
             }
             .onChange(of: text) { _, novy in
                 // Čas zápisu se vyplní při prvním znaku a už se nemění.
@@ -178,19 +207,40 @@ struct UkolEditorView: View {
 
     private var mikrofon: some View {
         Button {
-            // Diktování přibude v Milníku 4.
+            prepniDiktovani()
         } label: {
-            Image(systemName: "mic")
+            Image(systemName: diktovani.bezi ? "mic.fill" : "mic")
                 .font(.title2)
                 .frame(width: 52, height: 52)
-                .overlay(Circle().stroke(Styl.linka, lineWidth: 1))
+                .foregroundStyle(diktovani.bezi ? Styl.pozadi : Color.primary)
+                .background(Circle().fill(diktovani.bezi ? Color.primary : Color.clear))
+                .overlay(Circle().stroke(diktovani.bezi ? Color.primary : Styl.linka, lineWidth: 1))
+                .scaleEffect(diktovani.bezi && pulz ? 1.08 : 1)
+                .animation(diktovani.bezi ? .easeInOut(duration: 0.8).repeatForever(autoreverses: true) : .default, value: pulz)
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
-        .disabled(true)
-        .opacity(0.4)
-        .accessibilityLabel("Diktovat")
-        .accessibilityHint("Diktování zatím není k dispozici")
+        .onChange(of: diktovani.bezi) { _, bezi in pulz = bezi }
+        .accessibilityLabel(diktovani.bezi ? "Ukončit diktování" : "Diktovat")
+        .accessibilityHint(diktovani.bezi ? "" : "Nadiktovaný text se připojí k úkolu")
+        .accessibilityIdentifier("editor.mikrofon")
+    }
+
+    private var aktualniJazyk: String {
+        jazyk ?? vychoziJazyk
+    }
+
+    private func prepniDiktovani() {
+        if diktovani.bezi {
+            diktovani.zastav()
+            return
+        }
+        let zaklad = text
+        Task {
+            await diktovani.spust(jazyk: aktualniJazyk, zaklad: zaklad) { novy in
+                text = novy
+            }
+        }
     }
 
     private var prepinacJazyka: some View {
@@ -213,6 +263,7 @@ struct UkolEditorView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .disabled(diktovani.bezi)
         .accessibilityLabel(jeCestina ? "Jazyk diktování: čeština" : "Jazyk diktování: angličtina")
         .accessibilityHint("Klepnutím přepnete jazyk")
     }
@@ -360,6 +411,7 @@ struct UkolEditorView: View {
     }
 
     private func ulozit() {
+        diktovani.zastav()
         let ted = Cas.ted().naSekundy
         if var ukol = puvodni {
             if ukol.text != cistyText {
