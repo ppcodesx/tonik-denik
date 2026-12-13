@@ -28,33 +28,28 @@ struct RozvrhLogika {
     func probihajici(ted: Date) -> (den: Den, hodina: Int)? {
         guard let den = den(ted) else { return nil }
         let minuty = minutyOdPulnoci(ted)
-        guard let hodina = rozvrh.hodiny.first(where: {
-            $0.zacatek <= minuty && minuty < $0.zacatek + rozvrh.delkaHodiny
-        }) else { return nil }
-        return (den, hodina.cislo)
+        guard let lekce = rozvrh.lekce(den: den).first(where: { $0.zacatek <= minuty && minuty < $0.konec })
+        else { return nil }
+        return (den, lekce.cislo)
     }
 
     /// Návrh předmětu: probíhající hodina, jinak hodina skončená před méně než 15 minutami.
     func navrh(ted: Date) -> Navrh? {
         guard let den = den(ted) else { return nil }
         let minuty = minutyOdPulnoci(ted)
+        let lekce = rozvrh.lekce(den: den)
 
-        // Právě probíhající hodina s předmětem.
-        for hodina in rozvrh.hodiny where hodina.zacatek <= minuty && minuty < hodina.zacatek + rozvrh.delkaHodiny {
-            if let predmet = rozvrh.predmet(rozvrh.predmetId(den: den, hodina: hodina.cislo)) {
-                return Navrh(predmet: predmet, hodina: hodina.cislo, popis: "právě teď, \(hodina.cislo). hodina")
+        for l in lekce where l.zacatek <= minuty && minuty < l.konec {
+            if let predmet = rozvrh.predmet(l.predmetId) {
+                return Navrh(predmet: predmet, hodina: l.cislo, popis: "právě teď, \(l.cislo). hodina")
             }
         }
-        // Naposledy skončená hodina (před méně než 15 minutami).
-        let skoncene = rozvrh.hodiny
-            .filter { h in
-                let konec = h.zacatek + rozvrh.delkaHodiny
-                return konec <= minuty && minuty < konec + Self.dobehMinut
-            }
-            .sorted { $0.zacatek > $1.zacatek }
-        for hodina in skoncene {
-            if let predmet = rozvrh.predmet(rozvrh.predmetId(den: den, hodina: hodina.cislo)) {
-                return Navrh(predmet: predmet, hodina: hodina.cislo, popis: "před chvílí, \(hodina.cislo). hodina")
+        let skoncene = lekce
+            .filter { $0.konec <= minuty && minuty < $0.konec + Self.dobehMinut }
+            .sorted { $0.konec > $1.konec }
+        for l in skoncene {
+            if let predmet = rozvrh.predmet(l.predmetId) {
+                return Navrh(predmet: predmet, hodina: l.cislo, popis: "před chvílí, \(l.cislo). hodina")
             }
         }
         return nil
@@ -67,10 +62,9 @@ struct RozvrhLogika {
         for posun in 0..<15 {
             guard let datum = kalendar.date(byAdding: .day, value: posun, to: dnes),
                   let den = den(datum) else { continue }
-            let hodiny = rozvrh.rozvrh
-                .filter { $0.den == den && $0.predmetId == predmetId }
-                .compactMap { rozvrh.hodina($0.hodina) }
-            let vyhovuje = hodiny.contains { posun > 0 || $0.zacatek > minuty }
+            let vyhovuje = rozvrh.lekce(den: den).contains {
+                $0.predmetId == predmetId && (posun > 0 || $0.zacatek > minuty)
+            }
             if vyhovuje { return datum }
         }
         return nil
@@ -80,13 +74,13 @@ struct RozvrhLogika {
     func vetaONejblizsiHodine(ted: Date) -> String {
         let minuty = minutyOdPulnoci(ted)
         if let den = den(ted) {
-            for hodina in rozvrh.hodiny {
-                guard let predmet = rozvrh.predmet(rozvrh.predmetId(den: den, hodina: hodina.cislo)) else { continue }
-                if hodina.zacatek <= minuty && minuty < hodina.zacatek + rozvrh.delkaHodiny {
-                    return "Právě probíhá \(hodina.cislo). hodina: \(predmet.nazev)."
+            for l in rozvrh.lekce(den: den) {
+                guard let predmet = rozvrh.predmet(l.predmetId) else { continue }
+                if l.zacatek <= minuty && minuty < l.konec {
+                    return "Právě probíhá \(l.cislo). hodina: \(predmet.nazev)."
                 }
-                if hodina.zacatek > minuty {
-                    return "Další hodina je \(hodina.cislo). v \(hodina.zacatekText): \(predmet.nazev)."
+                if l.zacatek > minuty {
+                    return "Další hodina je \(l.cislo). v \(CasText.zobraz(l.zacatek)): \(predmet.nazev)."
                 }
             }
         }
@@ -95,8 +89,8 @@ struct RozvrhLogika {
         for posun in 1..<8 {
             guard let datum = kalendar.date(byAdding: .day, value: posun, to: dnes),
                   let den = den(datum) else { continue }
-            let prvni = rozvrh.hodiny.lazy
-                .compactMap { rozvrh.predmet(rozvrh.predmetId(den: den, hodina: $0.cislo)) }
+            let prvni = rozvrh.lekce(den: den).lazy
+                .compactMap { rozvrh.predmet($0.predmetId) }
                 .first
             if let prvni {
                 let kdy = posun == 1 ? "Zítra" : Self.vDen(den)

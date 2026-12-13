@@ -53,6 +53,13 @@ final class SnimkyUITests: XCTestCase {
         app.buttons["rozvrh.upravit"].tap()
         XCTAssertTrue(app.navigationBars["Upravit rozvrh"].waitForExistence(timeout: 5))
         snimek("07-EditorRozvrhu", app: app)
+
+        // Úprava jedné hodiny: předmět a čas od do.
+        app.buttons["editor.hodina.1"].tap()
+        XCTAssertTrue(app.navigationBars["1. hodina, středa"].waitForExistence(timeout: 5))
+        snimek("08-UpravaHodiny", app: app)
+        app.navigationBars["1. hodina, středa"].buttons["Zrušit"].tap()
+        XCTAssertTrue(app.navigationBars["Upravit rozvrh"].waitForExistence(timeout: 5))
         app.navigationBars.buttons.element(boundBy: 0).tap()
         XCTAssertTrue(app.navigationBars["Rozvrh"].waitForExistence(timeout: 5))
         app.navigationBars.buttons.element(boundBy: 0).tap()
@@ -61,7 +68,7 @@ final class SnimkyUITests: XCTestCase {
         XCTAssertTrue(app.buttons["denik.nastaveni"].waitForExistence(timeout: 5))
         app.buttons["denik.nastaveni"].tap()
         XCTAssertTrue(app.navigationBars["Nastavení"].waitForExistence(timeout: 5))
-        snimek("08-Nastaveni", app: app)
+        snimek("09-Nastaveni", app: app)
     }
 
     @MainActor

@@ -1,11 +1,19 @@
 import SwiftUI
 
-/// Editor rozvrhu: předmět pro každou hodinu po dnech, hodiny, předměty a jejich časy.
+/// Vybraná hodina v editoru (den + číslo hodiny).
+struct VyberHodiny: Identifiable, Hashable {
+    let den: Den
+    let cislo: Int
+    var id: String { "\(den.rawValue)-\(cislo)" }
+}
+
+/// Editor rozvrhu: po dnech seznam hodin s předmětem a časem. Klepnutím se hodina upraví.
 /// Každá změna se ukládá hned.
 struct RozvrhEditorView: View {
     @Environment(Denik.self) private var denik
     @Environment(\.dismiss) private var dismiss
     @State private var den: Den = Den(weekday: CasoveStitky.kalendar.component(.weekday, from: Cas.ted())) ?? .po
+    @State private var upravovana: VyberHodiny?
     @State private var novyPredmet = false
 
     var body: some View {
@@ -21,28 +29,25 @@ struct RozvrhEditorView: View {
                 .pickerStyle(.segmented)
                 .accessibilityIdentifier("editor.den")
 
-                ForEach(denik.rozvrh.hodiny) { hodina in
-                    Picker(selection: vyberPredmetu(hodina: hodina.cislo)) {
-                        Text("Volno").tag(UUID?.none)
-                        ForEach(denik.predmety) { predmet in
-                            Text(predmet.nazev).tag(UUID?.some(predmet.id))
-                        }
+                ForEach(denik.rozvrh.lekce(den: den)) { lekce in
+                    Button {
+                        upravovana = VyberHodiny(den: den, cislo: lekce.cislo)
                     } label: {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("\(hodina.cislo). hodina")
-                            Text(hodina.zacatekText)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
+                        radek(lekce)
                     }
-                    .pickerStyle(.menu)
+                    .accessibilityIdentifier("editor.hodina.\(lekce.cislo)")
                 }
 
                 Button {
-                    denik.zmenRozvrh { $0.pridejHodinu() }
+                    var nova: Hodina?
+                    denik.zmenRozvrh { nova = $0.pridejHodinu() }
+                    if let nova {
+                        upravovana = VyberHodiny(den: den, cislo: nova.cislo)
+                    }
                 } label: {
                     Label("Přidat hodinu", systemImage: "plus")
                 }
+                .accessibilityIdentifier("editor.pridatHodinu")
                 if denik.rozvrh.hodiny.count > 1 {
                     Button {
                         denik.zmenRozvrh { $0.odeberPosledniHodinu() }
@@ -52,6 +57,8 @@ struct RozvrhEditorView: View {
                 }
             } header: {
                 Text("Hodiny: \(den.nazev)")
+            } footer: {
+                Text("Klepnutím na hodinu nastavíte předmět a čas od do. Čas platí pro všechny dny, pokud nezapnete „Jiný čas jen v tento den“.")
             }
 
             Section {
@@ -76,16 +83,6 @@ struct RozvrhEditorView: View {
             } header: {
                 Text("Předměty")
             }
-
-            Section {
-                NavigationLink {
-                    CasyHodinView()
-                } label: {
-                    LabeledContent("Časy hodin", value: "\(denik.rozvrh.delkaHodiny) min")
-                }
-            } header: {
-                Text("Časy")
-            }
         }
         .navigationTitle("Upravit rozvrh")
         .navigationBarTitleDisplayMode(.inline)
@@ -93,6 +90,13 @@ struct RozvrhEditorView: View {
             ToolbarItem(placement: .confirmationAction) {
                 Button("Hotovo") { dismiss() }
             }
+        }
+        .sheet(item: $upravovana) { vyber in
+            NavigationStack {
+                HodinaEditView(den: vyber.den, cislo: vyber.cislo, rozvrh: denik.rozvrh)
+            }
+            .tint(.primary)
+            .environment(denik)
         }
         .sheet(isPresented: $novyPredmet) {
             NavigationStack {
@@ -103,11 +107,125 @@ struct RozvrhEditorView: View {
         }
     }
 
-    private func vyberPredmetu(hodina: Int) -> Binding<UUID?> {
-        Binding(
-            get: { denik.rozvrh.predmetId(den: den, hodina: hodina) },
-            set: { id in denik.zmenRozvrh { $0.nastav(id, den: den, hodina: hodina) } }
-        )
+    private func radek(_ lekce: Lekce) -> some View {
+        let predmet = denik.rozvrh.predmet(lekce.predmetId)
+        return HStack(alignment: .firstTextBaseline) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("\(lekce.cislo). hodina")
+                    .foregroundStyle(Color.primary)
+                Text(lekce.rozsahText + (lekce.vlastniCas ? " (jen tento den)" : ""))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+            Text(predmet?.nazev ?? "Volno")
+                .foregroundStyle(predmet == nil ? Color.secondary : Color.primary)
+            Image(systemName: "chevron.right")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.tertiary)
+                .accessibilityHidden(true)
+        }
+        .frame(minHeight: 44)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Úprava jedné hodiny v jeden den: předmět a čas od do.
+struct HodinaEditView: View {
+    let den: Den
+    let cislo: Int
+
+    @Environment(Denik.self) private var denik
+    @Environment(\.dismiss) private var dismiss
+    @State private var predmetId: UUID?
+    @State private var zacatek: Date
+    @State private var konec: Date
+    @State private var jenTentoDen: Bool
+
+    private static var kalendar: Calendar { CasoveStitky.kalendar }
+
+    init(den: Den, cislo: Int, rozvrh: Rozvrh) {
+        self.den = den
+        self.cislo = cislo
+        let lekce = rozvrh.lekce(den: den, hodina: cislo)
+        _predmetId = State(initialValue: lekce?.predmetId)
+        _zacatek = State(initialValue: Self.datum(lekce?.zacatek ?? 8 * 60))
+        _konec = State(initialValue: Self.datum(lekce?.konec ?? 8 * 60 + Hodina.vychoziDelka))
+        _jenTentoDen = State(initialValue: lekce?.vlastniCas ?? false)
+    }
+
+    private static func datum(_ minuty: Int) -> Date {
+        kalendar.date(bySettingHour: minuty / 60, minute: minuty % 60, second: 0, of: Date()) ?? Date()
+    }
+
+    private static func minuty(_ datum: Date) -> Int {
+        let c = kalendar.dateComponents([.hour, .minute], from: datum)
+        return (c.hour ?? 0) * 60 + (c.minute ?? 0)
+    }
+
+    private var casJeSpravne: Bool {
+        Self.minuty(konec) > Self.minuty(zacatek)
+    }
+
+    var body: some View {
+        Form {
+            Section {
+                Picker("Předmět", selection: $predmetId) {
+                    Text("Volno").tag(UUID?.none)
+                    ForEach(denik.predmety) { predmet in
+                        Text(predmet.nazev).tag(UUID?.some(predmet.id))
+                    }
+                }
+                .pickerStyle(.menu)
+                .accessibilityIdentifier("hodina.predmet")
+            }
+            Section {
+                DatePicker("Od", selection: $zacatek, displayedComponents: .hourAndMinute)
+                    .accessibilityIdentifier("hodina.od")
+                DatePicker("Do", selection: $konec, displayedComponents: .hourAndMinute)
+                    .accessibilityIdentifier("hodina.do")
+                Toggle("Jiný čas jen v tento den", isOn: $jenTentoDen)
+                    .disabled(predmetId == nil)
+                    .accessibilityIdentifier("hodina.jenTentoDen")
+            } header: {
+                Text("Čas")
+            } footer: {
+                if !casJeSpravne {
+                    Text("Konec hodiny musí být později než začátek.")
+                } else if jenTentoDen {
+                    Text("Čas se změní jen pro \(den.nazev). Ostatní dny zůstanou podle společného času.")
+                } else {
+                    Text("Čas se změní pro \(cislo). hodinu ve všech dnech, kde nemá vlastní čas.")
+                }
+            }
+        }
+        .environment(\.locale, Locale(identifier: "cs_CZ"))
+        .navigationTitle("\(cislo). hodina, \(den.nazev)")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button("Zrušit") { dismiss() }
+            }
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Uložit", action: ulozit)
+                    .disabled(!casJeSpravne)
+                    .accessibilityIdentifier("hodina.ulozit")
+            }
+        }
+        .onChange(of: predmetId) { _, novy in
+            if novy == nil { jenTentoDen = false }
+        }
+    }
+
+    private func ulozit() {
+        let od = Self.minuty(zacatek)
+        let do_ = Self.minuty(konec)
+        denik.zmenRozvrh {
+            $0.nastavHodinu(den: den, cislo: cislo, predmetId: predmetId,
+                            zacatek: od, konec: do_, jenTentoDen: jenTentoDen)
+        }
+        dismiss()
     }
 }
 
@@ -201,71 +319,3 @@ struct PredmetEditView: View {
     }
 }
 
-/// Délka hodiny a začátky jednotlivých hodin.
-struct CasyHodinView: View {
-    @Environment(Denik.self) private var denik
-    @State private var prestavka = 10
-
-    var body: some View {
-        Form {
-            Section {
-                Stepper(value: delka, in: 20...90, step: 5) {
-                    LabeledContent("Délka hodiny", value: "\(denik.rozvrh.delkaHodiny) min")
-                }
-            }
-            Section {
-                ForEach(denik.rozvrh.hodiny) { hodina in
-                    DatePicker("\(hodina.cislo). hodina", selection: zacatek(hodina.cislo), displayedComponents: .hourAndMinute)
-                }
-            } header: {
-                Text("Začátky hodin")
-            }
-            Section {
-                Stepper(value: $prestavka, in: 0...30, step: 5) {
-                    LabeledContent("Přestávka", value: "\(prestavka) min")
-                }
-                Button("Přepočítat podle 1. hodiny") {
-                    denik.zmenRozvrh { r in
-                        r.hodiny = Rozvrh.rozpocitejHodiny(
-                            pocet: r.hodiny.count,
-                            prvniZacatek: r.hodiny.first?.zacatek ?? 8 * 60,
-                            delka: r.delkaHodiny,
-                            prestavka: prestavka
-                        )
-                    }
-                }
-            } footer: {
-                Text("Nastaví začátky všech hodin podle začátku 1. hodiny, délky hodiny a přestávky. Delší přestávku pak upravíte u konkrétní hodiny.")
-            }
-        }
-        .environment(\.locale, Locale(identifier: "cs_CZ"))
-        .navigationTitle("Časy hodin")
-        .navigationBarTitleDisplayMode(.inline)
-    }
-
-    private var delka: Binding<Int> {
-        Binding(
-            get: { denik.rozvrh.delkaHodiny },
-            set: { nova in denik.zmenRozvrh { $0.delkaHodiny = nova } }
-        )
-    }
-
-    private func zacatek(_ cislo: Int) -> Binding<Date> {
-        let kalendar = CasoveStitky.kalendar
-        return Binding(
-            get: {
-                let minuty = denik.rozvrh.hodina(cislo)?.zacatek ?? 8 * 60
-                return kalendar.date(bySettingHour: minuty / 60, minute: minuty % 60, second: 0, of: Date()) ?? Date()
-            },
-            set: { datum in
-                let c = kalendar.dateComponents([.hour, .minute], from: datum)
-                let minuty = (c.hour ?? 0) * 60 + (c.minute ?? 0)
-                denik.zmenRozvrh { r in
-                    if let i = r.hodiny.firstIndex(where: { $0.cislo == cislo }) {
-                        r.hodiny[i].zacatek = minuty
-                    }
-                }
-            }
-        )
-    }
-}

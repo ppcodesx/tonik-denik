@@ -5,7 +5,7 @@ final class RozvrhTests: XCTestCase {
     func testVychoziCasyHodin() {
         let r = Rozvrh.vychozi()
         XCTAssertEqual(r.hodiny.map(\.zacatekText), ["8:00", "8:55", "9:50", "10:45", "11:40", "12:35"])
-        XCTAssertEqual(r.delkaHodiny, 45)
+        XCTAssertEqual(r.hodiny.first?.rozsahText, "8:00–8:45")
         XCTAssertEqual(r.predmety, Predmet.vychozi)
     }
 
@@ -71,7 +71,88 @@ final class RozvrhTests: XCTestCase {
         let json = try String(contentsOf: slozka.appendingPathComponent("rozvrh.json"), encoding: .utf8)
         XCTAssertTrue(json.contains("\"zacatek\" : \"08:00\""), json)
         XCTAssertTrue(json.contains("\"den\" : \"Út\""), json)
-        XCTAssertTrue(json.contains("\"verzeSchematu\" : 1"), json)
+        XCTAssertTrue(json.contains("\"konec\" : \"08:45\""), json)
+        XCTAssertTrue(json.contains("\"verzeSchematu\" : 2"), json)
+    }
+}
+
+final class RozvrhCasyTests: XCTestCase {
+    let cj = Predmet.vychozi[0].id
+    let m = Predmet.vychozi[1].id
+
+    func testPrevodStarehoSouboruBezKonce() throws {
+        let json = """
+        {"verzeSchematu":1,"upraveno":"2026-12-13T10:00:00Z","delkaHodiny":50,
+         "predmety":[{"id":"A1A94B50-33DC-43AA-94E9-0BA4CBDE0046","nazev":"Český jazyk","zkratka":"ČJ"}],
+         "hodiny":[{"cislo":1,"zacatek":"08:00"},{"cislo":2,"zacatek":"09:00"}],
+         "rozvrh":[{"den":"Po","hodina":1,"predmetId":"A1A94B50-33DC-43AA-94E9-0BA4CBDE0046"}]}
+        """
+        let r = try JSONKodovani.dekoder().decode(Rozvrh.self, from: Data(json.utf8))
+        XCTAssertEqual(r.hodiny.map(\.rozsahText), ["8:00–8:50", "9:00–9:50"])
+        XCTAssertEqual(r.verzeSchematu, 2)
+        XCTAssertEqual(r.predmetId(den: .po, hodina: 1), cj)
+    }
+
+    func testCasProVsechnyDny() {
+        var r = Rozvrh.vychozi()
+        r.nastavHodinu(den: .po, cislo: 1, predmetId: cj, zacatek: 8 * 60 + 10, konec: 8 * 60 + 55, jenTentoDen: false)
+        XCTAssertEqual(r.hodina(1)?.rozsahText, "8:10–8:55")
+        XCTAssertEqual(r.lekce(den: .ut, hodina: 1)?.rozsahText, "8:10–8:55", "Společný čas platí i v úterý")
+        XCTAssertEqual(r.lekce(den: .po, hodina: 1)?.vlastniCas, false)
+        XCTAssertEqual(r.predmetId(den: .po, hodina: 1), cj)
+    }
+
+    func testCasJenProJedenDen() {
+        var r = Rozvrh.vychozi()
+        r.nastavHodinu(den: .st, cislo: 2, predmetId: m, zacatek: 9 * 60, konec: 9 * 60 + 50, jenTentoDen: true)
+        XCTAssertEqual(r.lekce(den: .st, hodina: 2)?.rozsahText, "9:00–9:50")
+        XCTAssertEqual(r.lekce(den: .st, hodina: 2)?.vlastniCas, true)
+        XCTAssertEqual(r.lekce(den: .ut, hodina: 2)?.rozsahText, "8:55–9:40", "Ostatní dny beze změny")
+        XCTAssertEqual(r.hodina(2)?.rozsahText, "8:55–9:40")
+
+        // Změna předmětu vlastní čas zachová, vypnutí ho zruší.
+        r.nastav(cj, den: .st, hodina: 2)
+        XCTAssertEqual(r.lekce(den: .st, hodina: 2)?.vlastniCas, true)
+        r.nastavHodinu(den: .st, cislo: 2, predmetId: cj, zacatek: 8 * 60 + 55, konec: 9 * 60 + 40, jenTentoDen: false)
+        XCTAssertEqual(r.lekce(den: .st, hodina: 2)?.vlastniCas, false)
+    }
+
+    func testVolnoBezPredmetu() {
+        var r = Rozvrh.vychozi()
+        r.nastav(cj, den: .pa, hodina: 3)
+        r.nastavHodinu(den: .pa, cislo: 3, predmetId: nil, zacatek: 9 * 60 + 50, konec: 10 * 60 + 35, jenTentoDen: true)
+        XCTAssertNil(r.bunka(den: .pa, hodina: 3))
+    }
+
+    func testPridanaHodinaNavazujeNaPosledni() {
+        var r = Rozvrh.vychozi()
+        r.nastavHodinu(den: .po, cislo: 6, predmetId: nil, zacatek: 12 * 60 + 35, konec: 13 * 60 + 25, jenTentoDen: false)
+        let nova = r.pridejHodinu()
+        XCTAssertEqual(nova.cislo, 7)
+        XCTAssertEqual(nova.rozsahText, "13:35–14:25", "10 minut přestávka, stejná délka jako poslední hodina")
+    }
+
+    func testVlastniCasVJSON() throws {
+        var r = Rozvrh.vychozi()
+        r.nastavHodinu(den: .ct, cislo: 1, predmetId: m, zacatek: 7 * 60 + 10, konec: 7 * 60 + 55, jenTentoDen: true)
+        let data = try JSONKodovani.koder().encode(r)
+        let text = String(decoding: data, as: UTF8.self)
+        XCTAssertTrue(text.contains("\"zacatek\" : \"07:10\""), text)
+        XCTAssertEqual(try JSONKodovani.dekoder().decode(Rozvrh.self, from: data), r)
+    }
+
+    @MainActor
+    func testNavrhPodleVlastnihoCasu() {
+        var r = Denik.ukazkovyRozvrh()
+        // Ve středu začíná 1. hodina (Aj) až v 8:30.
+        r.nastavHodinu(den: .st, cislo: 1, predmetId: Predmet.vychozi[2].id,
+                       zacatek: 8 * 60 + 30, konec: 9 * 60 + 15, jenTentoDen: true)
+        let logika = RozvrhLogika(rozvrh: r, kalendar: prazskyKalendar)
+        XCTAssertNil(logika.navrh(ted: datum(2026, 12, 16, 8, 10)), "Ve středu v 8:10 ještě nic neběží")
+        XCTAssertEqual(logika.navrh(ted: datum(2026, 12, 16, 9, 20))?.predmet.nazev, "Matematika", "1. hodina skončila v 9:15, 2. běží")
+        XCTAssertEqual(logika.navrh(ted: datum(2026, 12, 14, 8, 10))?.predmet.nazev, "Český jazyk", "Pondělí podle společného času")
+        XCTAssertEqual(logika.pristiHodina(predmetu: Predmet.vychozi[2].id, po: datum(2026, 12, 16, 8, 20)),
+                       datum(2026, 12, 16), "Středeční Aj začíná až v 8:30")
     }
 }
 

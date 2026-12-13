@@ -62,7 +62,7 @@ struct RozvrhView: View {
                         bunka(
                             predmet: rozvrh.predmet(rozvrh.predmetId(den: den, hodina: hodina.cislo)),
                             den: den,
-                            hodina: hodina,
+                            lekce: rozvrh.lekce(den: den, hodina: hodina.cislo),
                             probiha: aktualni?.den == den && aktualni?.hodina == hodina.cislo
                         )
                     }
@@ -71,21 +71,31 @@ struct RozvrhView: View {
         }
     }
 
-    private func bunka(predmet: Predmet?, den: Den, hodina: Hodina, probiha: Bool) -> some View {
-        Text(predmet?.zkratka ?? "")
-            .font(.subheadline.weight(.semibold))
-            .lineLimit(1)
-            .minimumScaleFactor(0.6)
-            .padding(.horizontal, 2)
-            .frame(maxWidth: .infinity, minHeight: 44)
-            .foregroundStyle(probiha ? Styl.pozadi : Color.primary)
-            .background(RoundedRectangle(cornerRadius: 8).fill(probiha ? Color.primary : Color.clear))
-            .overlay(
-                RoundedRectangle(cornerRadius: 8)
-                    .stroke(predmet == nil ? Styl.linka : Color.primary, lineWidth: 1)
-            )
-            .accessibilityElement()
-            .accessibilityLabel("\(den.nazev), \(hodina.cislo). hodina v \(hodina.zacatekText), \(predmet?.nazev ?? "volno")")
-            .accessibilityAddTraits(probiha ? .isSelected : [])
+    private func bunka(predmet: Predmet?, den: Den, lekce: Lekce?, probiha: Bool) -> some View {
+        let cislo = lekce?.cislo ?? 0
+        let cas = lekce?.rozsahText ?? ""
+        return VStack(spacing: 1) {
+            Text(predmet?.zkratka ?? "")
+                .font(.subheadline.weight(.semibold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+            if lekce?.vlastniCas == true, let lekce {
+                Text(CasText.zobraz(lekce.zacatek))
+                    .font(.caption2)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+            }
+        }
+        .padding(.horizontal, 2)
+        .frame(maxWidth: .infinity, minHeight: 44)
+        .foregroundStyle(probiha ? Styl.pozadi : Color.primary)
+        .background(RoundedRectangle(cornerRadius: 8).fill(probiha ? Color.primary : Color.clear))
+        .overlay(
+            RoundedRectangle(cornerRadius: 8)
+                .stroke(predmet == nil ? Styl.linka : Color.primary, lineWidth: 1)
+        )
+        .accessibilityElement()
+        .accessibilityLabel("\(den.nazev), \(cislo). hodina, \(cas), \(predmet?.nazev ?? "volno")")
+        .accessibilityAddTraits(probiha ? .isSelected : [])
     }
 }
