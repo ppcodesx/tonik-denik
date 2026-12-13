@@ -1,8 +1,18 @@
 name: Build
 
+# Dva souběžné běhy:
+# - ipa: sestavení pro zařízení (bez simulátorů, rychlé), výsledek ke stažení co nejdřív
+# - testy: unit + UI testy se snímky. iPad se přidává jen na vyžádání:
+#   commit se značkou [ipad] v popisu, nebo ruční spuštění s volbou „ipad“.
+
 on:
   push:
   workflow_dispatch:
+    inputs:
+      ipad:
+        description: "Testovat a fotit i na iPadu"
+        type: boolean
+        default: true
 
 concurrency:
   group: build-${{ github.ref }}
@@ -14,91 +24,12 @@ env:
   HOMEBREW_NO_ANALYTICS: "1"
 
 jobs:
-  build:
+  ipa:
     runs-on: macos-latest
-    timeout-minutes: 45
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-
-      - name: Vybrat nejnovější stabilní Xcode
-        run: |
-          ls -d /Applications/Xcode*.app
-          XCODE=$(ls -d /Applications/Xcode_*.app | grep -viE 'beta|rc|release_candidate' | sort -V | tail -1)
-          echo "Vybráno: $XCODE"
-          sudo xcode-select -s "$XCODE/Contents/Developer"
-          xcodebuild -version
-          echo "XCODE_VERSION=$(xcodebuild -version | head -1 | tr ' ' '-')" >> "$GITHUB_ENV"
-
-      - name: Cache Homebrew (xcodegen)
-        uses: actions/cache@v4
-        with:
-          path: ~/Library/Caches/Homebrew
-          key: brew-xcodegen-${{ runner.os }}-${{ runner.arch }}
-
-      - name: Nainstalovat XcodeGen a vygenerovat projekt
-        run: |
-          brew install xcodegen
-          xcodegen --version
-          xcodegen generate
-
-      - name: Vybrat a spustit simulátory (tmavý vzhled)
-        run: |
-          python3 ci/vyber_simulatory.py > simulatory.env
-          cat simulatory.env | tee -a "$GITHUB_ENV"
-          # Názvy obsahují mezery a závorky, proto načíst jen ID.
-          IPHONE_ID=$(grep '^IPHONE_ID=' simulatory.env | cut -d= -f2)
-          IPAD_ID=$(grep '^IPAD_ID=' simulatory.env | cut -d= -f2)
-          test -n "$IPHONE_ID" && test -n "$IPAD_ID"
-          # Spustit oba naráz, počkat na dokončení startu, teprve pak přepnout vzhled.
-          xcrun simctl boot "$IPHONE_ID" || true
-          xcrun simctl boot "$IPAD_ID" || true
-          for id in "$IPHONE_ID" "$IPAD_ID"; do
-            xcrun simctl bootstatus "$id" -b
-            xcrun simctl ui "$id" appearance dark
-            xcrun simctl ui "$id" appearance
-          done
-
-      - name: Testy (unit + UI) na iPhonu a iPadu
-        run: |
-          set -o pipefail
-          FORMAT=cat
-          command -v xcbeautify >/dev/null && FORMAT="xcbeautify --renderer github-actions"
-          xcodebuild test \
-            -project Ukolnicek.xcodeproj \
-            -scheme Ukolnicek \
-            -destination "platform=iOS Simulator,id=$IPHONE_ID,arch=arm64" \
-            -destination "platform=iOS Simulator,id=$IPAD_ID,arch=arm64" \
-            -maximum-concurrent-test-simulator-destinations 1 \
-            -retry-tests-on-failure -test-iterations 2 \
-            -derivedDataPath build/dd-sim \
-            -resultBundlePath build/Testy.xcresult \
-            | $FORMAT
-
-      - name: Exportovat snímky obrazovky
-        if: always()
-        run: |
-          if [ -d build/Testy.xcresult ]; then
-            xcrun xcresulttool export attachments \
-              --path build/Testy.xcresult --output-path build/prilohy \
-              && python3 ci/export_snimky.py build/prilohy build/screenshots \
-              || echo "Export příloh selhal"
-          fi
-
-      - name: Nahrát snímky
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: screenshots
-          path: build/screenshots
-          if-no-files-found: warn
-
-      - name: Nahrát výsledky testů při chybě
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: xcresult
-          path: build/Testy.xcresult
-          if-no-files-found: ignore
+      - uses: ./.github/actions/priprava
 
       - name: Sestavit pro zařízení bez podpisu
         run: |
@@ -131,3 +62,75 @@ jobs:
           name: ipa
           path: build/Ukolnicek.ipa
           if-no-files-found: error
+
+  testy:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    env:
+      S_IPADEM: ${{ (github.event_name == 'workflow_dispatch' && inputs.ipad) || contains(github.event.head_commit.message, '[ipad]') }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/priprava
+
+      - name: Vybrat a spustit simulátory (tmavý vzhled)
+        run: |
+          python3 ci/vyber_simulatory.py > simulatory.env
+          cat simulatory.env | tee -a "$GITHUB_ENV"
+          # Názvy obsahují mezery a závorky, proto načíst jen ID.
+          IPHONE_ID=$(grep '^IPHONE_ID=' simulatory.env | cut -d= -f2)
+          IPAD_ID=$(grep '^IPAD_ID=' simulatory.env | cut -d= -f2)
+          test -n "$IPHONE_ID" && test -n "$IPAD_ID"
+          ZARIZENI="$IPHONE_ID"
+          [ "$S_IPADEM" = "true" ] && ZARIZENI="$IPHONE_ID $IPAD_ID"
+          echo "iPad: $S_IPADEM"
+          # Spustit naráz, počkat na dokončení startu, teprve pak přepnout vzhled.
+          for id in $ZARIZENI; do xcrun simctl boot "$id" || true; done
+          for id in $ZARIZENI; do
+            xcrun simctl bootstatus "$id" -b
+            xcrun simctl ui "$id" appearance dark
+          done
+
+      - name: Testy (unit + UI)
+        run: |
+          set -o pipefail
+          FORMAT=cat
+          command -v xcbeautify >/dev/null && FORMAT="xcbeautify --renderer github-actions"
+          CILE=(-destination "platform=iOS Simulator,id=$IPHONE_ID,arch=arm64")
+          if [ "$S_IPADEM" = "true" ]; then
+            CILE+=(-destination "platform=iOS Simulator,id=$IPAD_ID,arch=arm64")
+          fi
+          xcodebuild test \
+            -project Ukolnicek.xcodeproj \
+            -scheme Ukolnicek \
+            "${CILE[@]}" \
+            -maximum-concurrent-test-simulator-destinations 1 \
+            -retry-tests-on-failure -test-iterations 2 \
+            -derivedDataPath build/dd-sim \
+            -resultBundlePath build/Testy.xcresult \
+            | $FORMAT
+
+      - name: Exportovat snímky obrazovky
+        if: always()
+        run: |
+          if [ -d build/Testy.xcresult ]; then
+            xcrun xcresulttool export attachments \
+              --path build/Testy.xcresult --output-path build/prilohy \
+              && python3 ci/export_snimky.py build/prilohy build/screenshots \
+              || echo "Export příloh selhal"
+          fi
+
+      - name: Nahrát snímky
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: build/screenshots
+          if-no-files-found: warn
+
+      - name: Nahrát výsledky testů při chybě
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: xcresult
+          path: build/Testy.xcresult
+          if-no-files-found: ignore
