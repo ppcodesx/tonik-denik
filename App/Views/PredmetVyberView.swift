@@ -16,7 +16,7 @@ struct PredmetVyberView: View {
                     Section {
                         radek(navrh.predmet.nazev, id: navrh.predmet.id, popis: navrh.popis)
                             .listRowBackground(
-                                RoundedRectangle(cornerRadius: 10).stroke(Color.primary, lineWidth: 2)
+                                RoundedRectangle(cornerRadius: 10).strokeBorder(Color.primary, lineWidth: 2)
                             )
                     } header: {
                         Text("Navrženo podle rozvrhu")

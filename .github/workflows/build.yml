@@ -99,15 +99,28 @@ jobs:
           if [ "$S_IPADEM" = "true" ]; then
             CILE+=(-destination "platform=iOS Simulator,id=$IPAD_ID,arch=arm64")
           fi
-          xcodebuild test \
-            -project Ukolnicek.xcodeproj \
-            -scheme Ukolnicek \
-            "${CILE[@]}" \
-            -maximum-concurrent-test-simulator-destinations 1 \
-            -retry-tests-on-failure -test-iterations 2 \
-            -derivedDataPath build/dd-sim \
-            -resultBundlePath build/Testy.xcresult \
-            | $FORMAT
+          testuj() {
+            xcodebuild test \
+              -project Ukolnicek.xcodeproj \
+              -scheme Ukolnicek \
+              "${CILE[@]}" \
+              -maximum-concurrent-test-simulator-destinations 1 \
+              -retry-tests-on-failure -test-iterations 2 \
+              -derivedDataPath build/dd-sim \
+              -resultBundlePath build/Testy.xcresult \
+              | $FORMAT
+          }
+          # Kód 70 = xcodebuild simulátor „nenašel“ (občas na přetíženém serveru). Zkusit ještě jednou.
+          set +e
+          testuj; KOD=$?
+          if [ $KOD -eq 70 ]; then
+            echo "Simulátor nenalezen, druhý pokus za 30 s"
+            xcrun simctl list devices booted
+            sleep 30
+            rm -rf build/Testy.xcresult
+            testuj; KOD=$?
+          fi
+          exit $KOD
 
       - name: Exportovat snímky obrazovky
         if: always()
