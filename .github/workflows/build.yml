@@ -43,8 +43,12 @@ jobs:
 
       - name: Vybrat a spustit simulátory (tmavý vzhled)
         run: |
-          python3 ci/vyber_simulatory.py | tee -a "$GITHUB_ENV"
-          source <(python3 ci/vyber_simulatory.py)
+          python3 ci/vyber_simulatory.py > simulatory.env
+          cat simulatory.env | tee -a "$GITHUB_ENV"
+          # Názvy obsahují mezery a závorky, proto načíst jen ID.
+          IPHONE_ID=$(grep '^IPHONE_ID=' simulatory.env | cut -d= -f2)
+          IPAD_ID=$(grep '^IPAD_ID=' simulatory.env | cut -d= -f2)
+          test -n "$IPHONE_ID" && test -n "$IPAD_ID"
           # Spustit oba naráz, počkat na dokončení startu, teprve pak přepnout vzhled.
           xcrun simctl boot "$IPHONE_ID" || true
           xcrun simctl boot "$IPAD_ID" || true
@@ -55,6 +59,7 @@ jobs:
           done
 
       - name: Sestavit pro testy
+        id: sestaveni
         run: |
           set -o pipefail
           FORMAT=cat
@@ -81,7 +86,7 @@ jobs:
             | $FORMAT
 
       - name: Testy na iPadu (UI)
-        if: success() || failure()
+        if: ${{ !cancelled() && steps.sestaveni.outcome == 'success' }}
         run: |
           set -o pipefail
           FORMAT=cat
