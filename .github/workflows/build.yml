@@ -58,60 +58,29 @@ jobs:
             xcrun simctl ui "$id" appearance
           done
 
-      - name: Sestavit pro testy
-        id: sestaveni
+      - name: Testy (unit + UI) na iPhonu a iPadu
         run: |
           set -o pipefail
           FORMAT=cat
           command -v xcbeautify >/dev/null && FORMAT="xcbeautify --renderer github-actions"
-          xcodebuild build-for-testing \
+          xcodebuild test \
             -project Ukolnicek.xcodeproj \
             -scheme Ukolnicek \
-            -destination "id=$IPHONE_ID" \
-            -destination "id=$IPAD_ID" \
+            -destination "platform=iOS Simulator,id=$IPHONE_ID,arch=arm64" \
+            -destination "platform=iOS Simulator,id=$IPAD_ID,arch=arm64" \
             -derivedDataPath build/dd-sim \
-            | $FORMAT
-
-      - name: Testy na iPhonu (unit + UI)
-        run: |
-          set -o pipefail
-          FORMAT=cat
-          command -v xcbeautify >/dev/null && FORMAT="xcbeautify --renderer github-actions"
-          xcodebuild test-without-building \
-            -project Ukolnicek.xcodeproj \
-            -scheme Ukolnicek \
-            -destination "id=$IPHONE_ID" \
-            -derivedDataPath build/dd-sim \
-            -resultBundlePath build/Testy-iPhone.xcresult \
-            | $FORMAT
-
-      - name: Testy na iPadu (UI)
-        if: ${{ !cancelled() && steps.sestaveni.outcome == 'success' }}
-        run: |
-          set -o pipefail
-          FORMAT=cat
-          command -v xcbeautify >/dev/null && FORMAT="xcbeautify --renderer github-actions"
-          xcodebuild test-without-building \
-            -project Ukolnicek.xcodeproj \
-            -scheme Ukolnicek \
-            -destination "id=$IPAD_ID" \
-            -only-testing:UkolnicekUITests \
-            -derivedDataPath build/dd-sim \
-            -resultBundlePath build/Testy-iPad.xcresult \
+            -resultBundlePath build/Testy.xcresult \
             | $FORMAT
 
       - name: Exportovat snímky obrazovky
         if: always()
         run: |
-          for zarizeni in iPhone iPad; do
-            VYSLEDEK="build/Testy-$zarizeni.xcresult"
-            if [ -d "$VYSLEDEK" ]; then
-              xcrun xcresulttool export attachments \
-                --path "$VYSLEDEK" --output-path "build/prilohy-$zarizeni" \
-                && python3 ci/export_snimky.py "build/prilohy-$zarizeni" build/screenshots \
-                || echo "Export příloh ($zarizeni) selhal"
-            fi
-          done
+          if [ -d build/Testy.xcresult ]; then
+            xcrun xcresulttool export attachments \
+              --path build/Testy.xcresult --output-path build/prilohy \
+              && python3 ci/export_snimky.py build/prilohy build/screenshots \
+              || echo "Export příloh selhal"
+          fi
 
       - name: Nahrát snímky
         if: always()
@@ -126,7 +95,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: xcresult
-          path: build/Testy-*.xcresult
+          path: build/Testy.xcresult
           if-no-files-found: ignore
 
       - name: Sestavit pro zařízení bez podpisu
