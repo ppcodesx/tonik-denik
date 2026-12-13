@@ -93,8 +93,13 @@ final class SnimkyUITests: XCTestCase {
         XCTAssertTrue(pokracovat.waitForExistence(timeout: 5))
         snimek("02b-NabidkaKonceptu", app: app)
         pokracovat.tap()
-        XCTAssertTrue(prvek(obsahujici: "Přinést kartičky se slovíčky", v: app).waitForExistence(timeout: 5))
-        XCTAssertTrue(prvek(obsahujici: "Angličtina", v: app).exists)
+        let pole = app.textViews["editor.text"]
+        let vyplneno = NSPredicate(format: "value CONTAINS %@", "Přinést kartičky se slovíčky")
+        expectation(for: vyplneno, evaluatedWith: pole)
+        waitForExpectations(timeout: 5)
+        XCTAssertFalse(pokracovat.exists, "Nabídka po převzetí zmizí")
+        XCTAssertTrue(prvek(obsahujici: "Angličtina", v: app).waitForExistence(timeout: 5))
+        snimek("02c-KonceptPrevzaty", app: app)
     }
 
     @MainActor
