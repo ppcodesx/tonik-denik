@@ -58,7 +58,7 @@ final class SouborovyUkolRepository: UkolRepository {
 
     // MARK: - Koordinované operace se soubory
 
-    private func cti(_ url: URL) throws -> Data {
+    fileprivate func cti(_ url: URL) throws -> Data {
         var chybaKoordinace: NSError?
         var vysledek: Result<Data, Error> = .failure(CocoaError(.fileReadUnknown))
         NSFileCoordinator(filePresenter: nil).coordinate(readingItemAt: url, options: [], error: &chybaKoordinace) { u in
@@ -68,7 +68,7 @@ final class SouborovyUkolRepository: UkolRepository {
         return try vysledek.get()
     }
 
-    private func zapis(_ data: Data, do url: URL) throws {
+    fileprivate func zapis(_ data: Data, do url: URL) throws {
         var chybaKoordinace: NSError?
         var vysledek: Result<Void, Error> = .success(())
         NSFileCoordinator(filePresenter: nil).coordinate(writingItemAt: url, options: .forReplacing, error: &chybaKoordinace) { u in
@@ -86,5 +86,23 @@ final class SouborovyUkolRepository: UkolRepository {
         }
         if let chybaKoordinace { throw chybaKoordinace }
         try vysledek.get()
+    }
+}
+
+extension SouborovyUkolRepository: RozvrhRepository {
+    static let nazevSouboruRozvrhu = "rozvrh.json"
+
+    var urlRozvrhu: URL {
+        slozka.appendingPathComponent(Self.nazevSouboruRozvrhu)
+    }
+
+    func nactiRozvrh() throws -> Rozvrh? {
+        guard FileManager.default.fileExists(atPath: urlRozvrhu.path) else { return nil }
+        return try JSONKodovani.dekoder().decode(Rozvrh.self, from: cti(urlRozvrhu))
+    }
+
+    func ulozRozvrh(_ rozvrh: Rozvrh) throws {
+        try FileManager.default.createDirectory(at: slozka, withIntermediateDirectories: true)
+        try zapis(JSONKodovani.koder().encode(rozvrh), do: urlRozvrhu)
     }
 }

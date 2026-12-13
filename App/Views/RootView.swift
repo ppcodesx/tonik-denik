@@ -102,7 +102,7 @@ struct RootView: View {
                         UkolKarta(
                             ukol: ukol,
                             predmet: denik.predmet(ukol.predmetId),
-                            ted: kontext.date,
+                            ted: kontext.date.addingTimeInterval(Cas.posun),
                             prepni: { withAnimation { denik.prepniSplneno(ukol) } },
                             otevri: { editor = .uprava(ukol) }
                         )

@@ -25,3 +25,10 @@ enum JSONKodovani {
         return dekoder
     }
 }
+
+/// Úložiště rozvrhu (`rozvrh.json`).
+protocol RozvrhRepository: AnyObject {
+    /// Vrací `nil`, pokud rozvrh ještě nebyl uložen.
+    func nactiRozvrh() throws -> Rozvrh?
+    func ulozRozvrh(_ rozvrh: Rozvrh) throws
+}

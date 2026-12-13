@@ -1,25 +1,46 @@
 import SwiftUI
 
-/// Spodní list s výběrem předmětu.
+/// Spodní list s výběrem předmětu. Nahoře návrh podle rozvrhu.
 struct PredmetVyberView: View {
-    let predmety: [Predmet]
-    @Binding var vybrany: UUID?
+    let vybrany: UUID?
+    let navrh: RozvrhLogika.Navrh?
+    let vyber: (UUID?) -> Void
+
+    @Environment(Denik.self) private var denik
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         NavigationStack {
             List {
-                Section {
-                    ForEach(predmety) { predmet in
-                        radek(predmet.nazev, vybrano: vybrany == predmet.id) { vybrany = predmet.id }
+                if let navrh {
+                    Section {
+                        radek(navrh.predmet.nazev, id: navrh.predmet.id, popis: navrh.popis)
+                            .listRowBackground(
+                                RoundedRectangle(cornerRadius: 10).stroke(Color.primary, lineWidth: 2)
+                            )
+                    } header: {
+                        Text("Navrženo podle rozvrhu")
                     }
-                } header: {
-                    Text("Předměty")
                 }
                 Section {
-                    radek("Bez předmětu", vybrano: vybrany == nil, tlumeny: true) { vybrany = nil }
+                    ForEach(denik.predmety.filter { $0.id != navrh?.predmet.id }) { predmet in
+                        radek(predmet.nazev, id: predmet.id)
+                    }
+                } header: {
+                    Text(navrh == nil ? "Předměty" : "Další předměty")
+                }
+                Section {
+                    radek("Bez předmětu", id: nil, tlumeny: true)
                 } footer: {
-                    Text("Návrh předmětu podle rozvrhu přibude spolu s rozvrhem.")
+                    NavigationLink {
+                        RozvrhEditorView()
+                    } label: {
+                        Text("Upravit rozvrh a předměty")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(Color.primary)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                    .accessibilityIdentifier("predmet.upravitRozvrh")
                 }
             }
             .navigationTitle("Vyber předmět")
@@ -33,21 +54,22 @@ struct PredmetVyberView: View {
         .tint(.primary)
     }
 
-    private func radek(
-        _ nazev: String,
-        vybrano: Bool,
-        tlumeny: Bool = false,
-        akce: @escaping () -> Void
-    ) -> some View {
-        Button {
-            akce()
+    private func radek(_ nazev: String, id: UUID?, popis: String? = nil, tlumeny: Bool = false) -> some View {
+        let jeVybrany = vybrany == id
+        return Button {
+            vyber(id)
             dismiss()
         } label: {
             HStack {
                 Text(nazev)
                     .foregroundStyle(tlumeny ? Color.secondary : Color.primary)
                 Spacer()
-                if vybrano {
+                if let popis {
+                    Text(popis)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                if jeVybrany {
                     Image(systemName: "checkmark")
                         .accessibilityHidden(true)
                 }
@@ -55,6 +77,7 @@ struct PredmetVyberView: View {
             .frame(minHeight: 44)
             .contentShape(Rectangle())
         }
-        .accessibilityAddTraits(vybrano ? .isSelected : [])
+        .accessibilityLabel(popis.map { "\(nazev), \($0)" } ?? nazev)
+        .accessibilityAddTraits(jeVybrany ? .isSelected : [])
     }
 }

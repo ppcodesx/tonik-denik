@@ -15,7 +15,9 @@ struct UkolEditorView: View {
     @State private var jazyk: String?
     @State private var vyberPredmetu = false
     @State private var vyberData = false
-    @State private var zvoleneDatum = Date.now
+    @State private var zvoleneDatum = Cas.ted()
+    /// Termín nastavil uživatel ručně, výběr předmětu ho už nepřepíše.
+    @State private var terminRucne = false
     @FocusState private var psani: Bool
 
     init(ukol: Ukol?) {
@@ -24,6 +26,7 @@ struct UkolEditorView: View {
         _vytvoreno = State(initialValue: ukol?.vytvoreno)
         _predmetId = State(initialValue: ukol?.predmetId)
         _termin = State(initialValue: ukol?.termin)
+        _terminRucne = State(initialValue: ukol?.termin != nil)
     }
 
     private var cistyText: String {
@@ -71,12 +74,15 @@ struct UkolEditorView: View {
             .onChange(of: text) { _, novy in
                 // Čas zápisu se vyplní při prvním znaku a už se nemění.
                 if vytvoreno == nil, !novy.isEmpty {
-                    vytvoreno = Date.now.naSekundy
+                    vytvoreno = Cas.ted().naSekundy
                 }
             }
             .sheet(isPresented: $vyberPredmetu) {
-                PredmetVyberView(predmety: denik.predmety, vybrany: $predmetId)
-                    .presentationDetents([.medium, .large])
+                PredmetVyberView(vybrany: predmetId, navrh: denik.logika.navrh(ted: Cas.ted())) { id in
+                    vyberPredmet(id)
+                }
+                .presentationDetents([.medium, .large])
+                .environment(denik)
             }
             .sheet(isPresented: $vyberData) {
                 vyberDataList
@@ -123,16 +129,21 @@ struct UkolEditorView: View {
 
     private var terminCip: some View {
         Menu {
-            Button("Dnes") { termin = CasoveStitky.den(za: 0, od: .now) }
-            Button("Zítra") { termin = CasoveStitky.den(za: 1, od: .now) }
+            Button("Dnes") { nastavTermin(CasoveStitky.den(za: 0, od: Cas.ted())) }
+            Button("Zítra") { nastavTermin(CasoveStitky.den(za: 1, od: Cas.ted())) }
+            if let pristi = pristiHodina {
+                Button("Příští hodina (\(CasoveStitky.terminKratce(pristi, ted: Cas.ted())))") {
+                    nastavTermin(pristi)
+                }
+            }
             Button("Vybrat datum…") {
-                zvoleneDatum = termin ?? CasoveStitky.den(za: 1, od: .now)
+                zvoleneDatum = termin ?? CasoveStitky.den(za: 1, od: Cas.ted())
                 vyberData = true
             }
-            Button("Bez termínu") { termin = nil }
+            Button("Bez termínu") { nastavTermin(nil) }
         } label: {
             Cip(
-                text: termin.map { "Na kdy: " + CasoveStitky.terminKratce($0, ted: .now) } ?? "Na kdy",
+                text: termin.map { "Na kdy: " + CasoveStitky.terminKratce($0, ted: Cas.ted()) } ?? "Na kdy",
                 vybrany: termin != nil
             )
         }
@@ -201,7 +212,7 @@ struct UkolEditorView: View {
                 DatePicker(
                     "Termín",
                     selection: $zvoleneDatum,
-                    in: CasoveStitky.den(za: 0, od: .now)...,
+                    in: CasoveStitky.den(za: 0, od: Cas.ted())...,
                     displayedComponents: .date
                 )
                 .datePickerStyle(.graphical)
@@ -217,7 +228,7 @@ struct UkolEditorView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Hotovo") {
-                        termin = CasoveStitky.kalendar.startOfDay(for: zvoleneDatum)
+                        nastavTermin(CasoveStitky.kalendar.startOfDay(for: zvoleneDatum))
                         vyberData = false
                     }
                 }
@@ -228,8 +239,25 @@ struct UkolEditorView: View {
 
     // MARK: - Akce
 
+    private var pristiHodina: Date? {
+        guard let predmetId else { return nil }
+        return denik.logika.pristiHodina(predmetu: predmetId, po: Cas.ted())
+    }
+
+    private func nastavTermin(_ novy: Date?) {
+        termin = novy
+        terminRucne = true
+    }
+
+    /// Po výběru předmětu se termín předvyplní na jeho příští hodinu (pokud ho uživatel nezadal sám).
+    private func vyberPredmet(_ id: UUID?) {
+        predmetId = id
+        guard !terminRucne, let id else { return }
+        termin = denik.logika.pristiHodina(predmetu: id, po: Cas.ted())
+    }
+
     private func ulozit() {
-        let ted = Date.now.naSekundy
+        let ted = Cas.ted().naSekundy
         if var ukol = puvodni {
             if ukol.text != cistyText {
                 ukol.upravenText = ted

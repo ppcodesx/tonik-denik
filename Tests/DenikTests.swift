@@ -15,7 +15,7 @@ final class DenikTests: XCTestCase {
     }
 
     private func novyDenik() -> Denik {
-        Denik(repo: SouborovyUkolRepository(slozka: slozka))
+        Denik(uloziste: SouborovyUkolRepository(slozka: slozka))
     }
 
     func testPoradiNejnovejsiNahoreSplneneDole() {
@@ -53,5 +53,22 @@ final class DenikTests: XCTestCase {
     func testDataPrezijiNoveSpusteni() {
         novyDenik().uloz(Ukol(text: "Trvalý", vytvoreno: datum(2026, 12, 13)))
         XCTAssertEqual(novyDenik().viditelne.map(\.text), ["Trvalý"])
+    }
+}
+
+@MainActor
+final class DenikRozvrhTests: XCTestCase {
+    func testZmenaRozvrhuSeUloziAPrezijeSpusteni() throws {
+        let slozka = FileManager.default.temporaryDirectory.appendingPathComponent("test-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: slozka) }
+
+        let denik = Denik(uloziste: SouborovyUkolRepository(slozka: slozka))
+        XCTAssertEqual(denik.rozvrh.hodiny.count, 6, "Bez souboru platí výchozí rozvrh")
+        let matematika = Predmet.vychozi[1].id
+        denik.zmenRozvrh(ted: datum(2026, 12, 13, 10, 0)) { $0.nastav(matematika, den: .po, hodina: 1) }
+
+        let znovu = Denik(uloziste: SouborovyUkolRepository(slozka: slozka))
+        XCTAssertEqual(znovu.rozvrh.predmetId(den: .po, hodina: 1), matematika)
+        XCTAssertEqual(znovu.rozvrh.upraveno, datum(2026, 12, 13, 10, 0))
     }
 }

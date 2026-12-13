@@ -9,7 +9,9 @@ final class SnimkyUITests: XCTestCase {
     @MainActor
     func testObrazovky() throws {
         let app = XCUIApplication()
-        app.launchArguments += ["-uitest"]
+        // Středa 16. 12. 2026 v 10:00 pražského času: právě běží 3. hodina (Český jazyk).
+        app.launchArguments += ["-uitest", "-uitest-cas", "2026-12-16T09:00:00Z"]
+        app.launchEnvironment["TZ"] = "Europe/Prague"
         app.launch()
 
         XCTAssertTrue(prvek(obsahujici: "Pracovní sešit, strana 42", v: app).waitForExistence(timeout: 20))
@@ -21,40 +23,45 @@ final class SnimkyUITests: XCTestCase {
         XCTAssertTrue(pole.waitForExistence(timeout: 5))
         pole.tap()
         pole.typeText("Naučit se slovíčka z lekce 3")
-        XCTAssertTrue(prvek(obsahujici: "Napsáno", v: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(prvek(obsahujici: "Napsáno 16. 12. 2026", v: app).waitForExistence(timeout: 5))
         snimek("02-NovyUkol", app: app)
 
-        // Výběr předmětu.
+        // Výběr předmětu: nahoře návrh podle rozvrhu.
         app.buttons["editor.predmet"].tap()
-        let anglictina = app.buttons["Angličtina"]
-        XCTAssertTrue(anglictina.waitForExistence(timeout: 5))
+        XCTAssertTrue(prvek(obsahujici: "právě teď, 3. hodina", v: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(prvek(obsahujici: "Český jazyk, právě teď", v: app).exists)
         snimek("03-VyberPredmetu", app: app)
-        anglictina.tap()
+        app.buttons["Angličtina"].tap()
 
-        // Termín.
-        app.buttons["editor.nakdy"].tap()
-        let zitra = app.buttons["Zítra"]
-        XCTAssertTrue(zitra.waitForExistence(timeout: 5))
-        zitra.tap()
+        // Termín se předvyplní na příští hodinu angličtiny (pátek 18. 12. = pozítří).
+        XCTAssertTrue(prvek(obsahujici: "Na kdy: pozítří", v: app).waitForExistence(timeout: 5))
         snimek("04-NovyUkolVyplneny", app: app)
 
         // Uložení a návrat do seznamu.
         app.buttons["editor.ulozit"].tap()
         XCTAssertTrue(prvek(obsahujici: "Naučit se slovíčka z lekce 3", v: app).waitForExistence(timeout: 5))
-        XCTAssertTrue(prvek(obsahujici: "do zítřka", v: app).exists)
+        XCTAssertTrue(prvek(obsahujici: "do pozítří", v: app).exists)
         snimek("05-DenikSNovymUkolem", app: app)
 
         // Rozvrh.
         app.buttons["denik.rozvrh"].tap()
         XCTAssertTrue(app.navigationBars["Rozvrh"].waitForExistence(timeout: 5))
+        XCTAssertTrue(prvek(obsahujici: "Právě probíhá 3. hodina: Český jazyk", v: app).waitForExistence(timeout: 5))
         snimek("06-Rozvrh", app: app)
+
+        // Editor rozvrhu.
+        app.buttons["rozvrh.upravit"].tap()
+        XCTAssertTrue(app.navigationBars["Upravit rozvrh"].waitForExistence(timeout: 5))
+        snimek("07-EditorRozvrhu", app: app)
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(app.navigationBars["Rozvrh"].waitForExistence(timeout: 5))
         app.navigationBars.buttons.element(boundBy: 0).tap()
 
         // Nastavení.
         XCTAssertTrue(app.buttons["denik.nastaveni"].waitForExistence(timeout: 5))
         app.buttons["denik.nastaveni"].tap()
         XCTAssertTrue(app.navigationBars["Nastavení"].waitForExistence(timeout: 5))
-        snimek("07-Nastaveni", app: app)
+        snimek("08-Nastaveni", app: app)
     }
 
     @MainActor
