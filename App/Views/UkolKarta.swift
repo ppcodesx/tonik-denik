@@ -7,6 +7,8 @@ struct UkolKarta: View {
     let ted: Date
     let prepni: () -> Void
     let otevri: () -> Void
+    /// Úkol je otevřený vpravo (iPad).
+    var vybrany = false
 
     var body: some View {
         HStack(alignment: .top, spacing: 6) {
@@ -38,12 +40,13 @@ struct UkolKarta: View {
             }
             .buttonStyle(.plain)
             .accessibilityHint("Otevře úkol k úpravě")
+            .accessibilityAddTraits(vybrany ? .isSelected : [])
         }
         .padding(.leading, 4)
         .padding(.trailing, 12)
         .background(
             RoundedRectangle(cornerRadius: 14)
-                .stroke(Styl.linka, lineWidth: 1)
+                .stroke(vybrany ? Color.primary : Styl.linka, lineWidth: vybrany ? 2 : 1)
         )
         .opacity(ukol.splneno ? 0.45 : 1)
     }

@@ -17,52 +17,60 @@ enum EditorCil: Identifiable {
     }
 }
 
-/// Úvodní obrazovka: seznam úkolů.
+/// Co je otevřené v pravém sloupci na iPadu.
+enum Detail: Hashable {
+    case nic
+    case novy
+    case uprava(UUID)
+    case rozvrh
+    case nastaveni
+}
+
+/// Úvodní obrazovka: seznam úkolů. Na iPhonu jedna obrazovka po druhé,
+/// na iPadu (široké okno) seznam vlevo a úkol, rozvrh nebo nastavení vpravo.
 struct RootView: View {
     @Environment(Denik.self) private var denik
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.horizontalSizeClass) private var sirka
     @State private var editor: EditorCil?
+    @State private var cesta: [Cil] = []
+    @State private var detail: Detail = .nic
+    @State private var sloupce: NavigationSplitViewVisibility = .all
     @AppStorage("uvod.zobrazen") private var uvodZobrazen = false
     @State private var uvod = false
 
-    var body: some View {
-        NavigationStack {
-            obsah
-                .background(Styl.pozadi)
-                .navigationTitle("Úkolníček")
-                .toolbar {
-                    ToolbarItemGroup(placement: .topBarTrailing) {
-                        NavigationLink(value: Cil.rozvrh) {
-                            Image(systemName: "calendar")
-                        }
-                        .accessibilityLabel("Rozvrh")
-                        .accessibilityIdentifier("denik.rozvrh")
+    private var siroke: Bool { sirka == .regular }
 
-                        NavigationLink(value: Cil.nastaveni) {
-                            Image(systemName: "gearshape")
+    var body: some View {
+        Group {
+            if siroke {
+                NavigationSplitView(columnVisibility: $sloupce) {
+                    seznamSPanelem
+                        .navigationSplitViewColumnWidth(min: 320, ideal: 380, max: 460)
+                } detail: {
+                    pravySloupec
+                }
+                .navigationSplitViewStyle(.balanced)
+            } else {
+                NavigationStack(path: $cesta) {
+                    seznamSPanelem
+                        .navigationDestination(for: Cil.self) { cil in
+                            switch cil {
+                            case .rozvrh: RozvrhView()
+                            case .nastaveni: NastaveniView()
+                            }
                         }
-                        .accessibilityLabel("Nastavení")
-                        .accessibilityIdentifier("denik.nastaveni")
-                    }
                 }
-                .navigationDestination(for: Cil.self) { cil in
-                    switch cil {
-                    case .rozvrh: RozvrhView()
-                    case .nastaveni: NastaveniView()
-                    }
-                }
-                .safeAreaInset(edge: .bottom) {
-                    HStack {
-                        Spacer()
-                        novyUkolTlacitko
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, 8)
-                }
+            }
         }
         .tint(.primary)
         .onChange(of: scenePhase) { _, faze in
             if faze == .active { denik.obnov() }
+        }
+        .onChange(of: siroke) { _, _ in
+            // Při změně šířky okna (Split View na iPadu) zavřít rozpracovanou navigaci.
+            cesta = []
+            detail = .nic
         }
         .task {
             // Dokud je aplikace otevřená, každých 30 sekund načíst změny z jiných zařízení.
@@ -101,11 +109,102 @@ struct RootView: View {
         }
     }
 
+    // MARK: - Navigace
+
+    private func otevri(_ cil: Cil) {
+        if siroke {
+            detail = cil == .rozvrh ? .rozvrh : .nastaveni
+        } else {
+            cesta = [cil]
+        }
+    }
+
+    private func otevriNovy() {
+        if siroke { detail = .novy } else { editor = .novy }
+    }
+
+    private func otevri(_ ukol: Ukol) {
+        if siroke { detail = .uprava(ukol.id) } else { editor = .uprava(ukol) }
+    }
+
+    private var seznamSPanelem: some View {
+        obsah
+            .background(Styl.pozadi)
+            .navigationTitle("Úkolníček")
+            .toolbar {
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    Button {
+                        otevri(.rozvrh)
+                    } label: {
+                        Image(systemName: "calendar")
+                            .frame(minWidth: 44, minHeight: 44)
+                    }
+                    .accessibilityLabel("Rozvrh")
+                    .accessibilityIdentifier("denik.rozvrh")
+
+                    Button {
+                        otevri(.nastaveni)
+                    } label: {
+                        Image(systemName: "gearshape")
+                            .frame(minWidth: 44, minHeight: 44)
+                    }
+                    .accessibilityLabel("Nastavení")
+                    .accessibilityIdentifier("denik.nastaveni")
+                }
+            }
+            .safeAreaInset(edge: .bottom) {
+                HStack {
+                    Spacer()
+                    novyUkolTlacitko
+                }
+                .padding(.horizontal, 16)
+                .padding(.bottom, 8)
+            }
+    }
+
+    @ViewBuilder
+    private var pravySloupec: some View {
+        switch detail {
+        case .nic:
+            prazdnyDetail
+        case .novy:
+            UkolEditorView(ukol: nil, naZavreni: { detail = .nic })
+                .id("novy")
+        case .uprava(let id):
+            if let ukol = denik.ukoly.first(where: { $0.id == id && $0.smazano == nil }) {
+                UkolEditorView(ukol: ukol, naZavreni: { detail = .nic })
+                    .id(id)
+            } else {
+                prazdnyDetail
+            }
+        case .rozvrh:
+            NavigationStack { RozvrhView() }
+        case .nastaveni:
+            NavigationStack { NastaveniView() }
+        }
+    }
+
+    private var prazdnyDetail: some View {
+        VStack(spacing: 12) {
+            Image(systemName: "square.and.pencil")
+                .font(.system(size: 44, weight: .thin))
+                .accessibilityHidden(true)
+            Text("Vyberte úkol vlevo, nebo napište nový.")
+                .font(.headline)
+                .multilineTextAlignment(.center)
+        }
+        .padding(24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Styl.pozadi)
+    }
+
     @ViewBuilder
     private var obsah: some View {
         VStack(spacing: 0) {
             if let problem = denik.chybaSlozky {
-                NavigationLink(value: Cil.nastaveni) {
+                Button {
+                    otevri(.nastaveni)
+                } label: {
                     HStack(alignment: .top, spacing: 10) {
                         Image(systemName: "exclamationmark.triangle")
                             .accessibilityHidden(true)
@@ -152,7 +251,8 @@ struct RootView: View {
                             predmet: denik.predmet(ukol.predmetId),
                             ted: kontext.date.addingTimeInterval(Cas.posun),
                             prepni: { withAnimation { denik.prepniSplneno(ukol) } },
-                            otevri: { editor = .uprava(ukol) }
+                            otevri: { otevri(ukol) },
+                            vybrany: siroke && detail == .uprava(ukol.id)
                         )
                         .listRowSeparator(.hidden)
                         .listRowBackground(Color.clear)
@@ -175,7 +275,7 @@ struct RootView: View {
 
     private var novyUkolTlacitko: some View {
         Button {
-            editor = .novy
+            otevriNovy()
         } label: {
             Label("Nový úkol", systemImage: "plus")
                 .font(.headline)

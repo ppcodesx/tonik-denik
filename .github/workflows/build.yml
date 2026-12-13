@@ -63,6 +63,26 @@ jobs:
           path: build/Ukolnicek.ipa
           if-no-files-found: error
 
+      - name: Aktualizovat String Catalog z kódu
+        continue-on-error: true
+        run: |
+          mkdir -p build/katalog
+          cp App/Localizable.xcstrings build/katalog/
+          find build/dd-device -name '*.stringsdata' > build/stringsdata.txt
+          wc -l < build/stringsdata.txt
+          xcrun xcstringstool sync --help 2>&1 | head -20 || true
+          ARGS=()
+          while read -r f; do ARGS+=(--stringsdata "$f"); done < build/stringsdata.txt
+          xcrun xcstringstool sync build/katalog/Localizable.xcstrings "${ARGS[@]}"
+          git diff --no-index --stat App/Localizable.xcstrings build/katalog/Localizable.xcstrings || true
+
+      - name: Nahrát katalog textů
+        uses: actions/upload-artifact@v4
+        with:
+          name: katalog
+          path: build/katalog/Localizable.xcstrings
+          if-no-files-found: ignore
+
   testy:
     runs-on: macos-latest
     timeout-minutes: 45

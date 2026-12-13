@@ -3,6 +3,8 @@ import SwiftUI
 /// Nový úkol nebo úprava existujícího.
 struct UkolEditorView: View {
     let puvodni: Ukol?
+    /// Na iPadu je editor v pravém sloupci: místo zavření obrazovky se zavolá tato akce.
+    var naZavreni: (() -> Void)?
 
     @Environment(Denik.self) private var denik
     @Environment(\.dismiss) private var dismiss
@@ -27,8 +29,9 @@ struct UkolEditorView: View {
     @Environment(\.openURL) private var openURL
     @FocusState private var psani: Bool
 
-    init(ukol: Ukol?) {
+    init(ukol: Ukol?, naZavreni: (() -> Void)? = nil) {
         puvodni = ukol
+        self.naZavreni = naZavreni
         _text = State(initialValue: ukol?.text ?? "")
         _vytvoreno = State(initialValue: ukol?.vytvoreno)
         _predmetId = State(initialValue: ukol?.predmetId)
@@ -122,11 +125,11 @@ struct UkolEditorView: View {
             .confirmationDialog("Zahodit rozepsaný úkol?", isPresented: $potvrditZruseni, titleVisibility: .visible) {
                 Button("Zahodit", role: .destructive) {
                     denik.smazKoncept()
-                    dismiss()
+                    zavri()
                 }
                 Button("Ponechat rozepsaný") {
                     ulozKoncept()
-                    dismiss()
+                    zavri()
                 }
                 Button("Pokračovat v psaní", role: .cancel) {}
             } message: {
@@ -314,6 +317,15 @@ struct UkolEditorView: View {
         .tint(.primary)
     }
 
+    private func zavri() {
+        diktovani.zastav()
+        if let naZavreni {
+            naZavreni()
+        } else {
+            dismiss()
+        }
+    }
+
     // MARK: - Koncept
 
     private struct KonceptKlic: Equatable {
@@ -387,7 +399,7 @@ struct UkolEditorView: View {
         if puvodni == nil && !cistyText.isEmpty {
             potvrditZruseni = true
         } else {
-            dismiss()
+            zavri()
         }
     }
 
@@ -432,6 +444,6 @@ struct UkolEditorView: View {
             ))
             denik.smazKoncept()
         }
-        dismiss()
+        zavri()
     }
 }

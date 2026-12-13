@@ -15,9 +15,12 @@ struct PredmetVyberView: View {
                 if let navrh {
                     Section {
                         radek(navrh.predmet.nazev, id: navrh.predmet.id, popis: navrh.popis)
-                            .listRowBackground(
-                                RoundedRectangle(cornerRadius: 10).strokeBorder(Color.primary, lineWidth: 2)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 6)
+                            .background(
+                                RoundedRectangle(cornerRadius: 12).strokeBorder(Color.primary, lineWidth: 2)
                             )
+                            .listRowInsets(EdgeInsets(top: 4, leading: 4, bottom: 4, trailing: 4))
                     } header: {
                         Text("Navrženo podle rozvrhu")
                     }

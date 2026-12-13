@@ -60,9 +60,12 @@ final class SnimkyUITests: XCTestCase {
         snimek("08-UpravaHodiny", app: app)
         app.navigationBars["1. hodina, středa"].buttons["Zrušit"].tap()
         XCTAssertTrue(app.navigationBars["Upravit rozvrh"].waitForExistence(timeout: 5))
-        app.navigationBars.buttons.element(boundBy: 0).tap()
+        app.navigationBars["Upravit rozvrh"].buttons.element(boundBy: 0).tap()
         XCTAssertTrue(app.navigationBars["Rozvrh"].waitForExistence(timeout: 5))
-        app.navigationBars.buttons.element(boundBy: 0).tap()
+        if UIDevice.current.userInterfaceIdiom != .pad {
+            // Na iPadu je seznam pořád vidět vlevo, zpět není potřeba.
+            app.navigationBars["Rozvrh"].buttons.element(boundBy: 0).tap()
+        }
 
         // Nastavení.
         XCTAssertTrue(app.buttons["denik.nastaveni"].waitForExistence(timeout: 5))
