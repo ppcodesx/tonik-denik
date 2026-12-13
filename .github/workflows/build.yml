@@ -41,38 +41,72 @@ jobs:
           xcodegen --version
           xcodegen generate
 
-      - name: Vybrat a připravit simulátory (tmavý vzhled)
+      - name: Vybrat a spustit simulátory (tmavý vzhled)
         run: |
           python3 ci/vyber_simulatory.py | tee -a "$GITHUB_ENV"
           source <(python3 ci/vyber_simulatory.py)
+          # Spustit oba naráz, počkat na dokončení startu, teprve pak přepnout vzhled.
+          xcrun simctl boot "$IPHONE_ID" || true
+          xcrun simctl boot "$IPAD_ID" || true
           for id in "$IPHONE_ID" "$IPAD_ID"; do
-            xcrun simctl boot "$id" || true
-            xcrun simctl ui "$id" appearance dark || true
+            xcrun simctl bootstatus "$id" -b
+            xcrun simctl ui "$id" appearance dark
+            xcrun simctl ui "$id" appearance
           done
 
-      - name: Testy (unit + UI) na iPhonu a iPadu
+      - name: Sestavit pro testy
         run: |
           set -o pipefail
           FORMAT=cat
           command -v xcbeautify >/dev/null && FORMAT="xcbeautify --renderer github-actions"
-          xcodebuild test \
-            -project TonikDenik.xcodeproj \
-            -scheme TonikDenik \
+          xcodebuild build-for-testing \
+            -project Ukolnicek.xcodeproj \
+            -scheme Ukolnicek \
             -destination "id=$IPHONE_ID" \
             -destination "id=$IPAD_ID" \
             -derivedDataPath build/dd-sim \
-            -resultBundlePath build/Testy.xcresult \
+            | $FORMAT
+
+      - name: Testy na iPhonu (unit + UI)
+        run: |
+          set -o pipefail
+          FORMAT=cat
+          command -v xcbeautify >/dev/null && FORMAT="xcbeautify --renderer github-actions"
+          xcodebuild test-without-building \
+            -project Ukolnicek.xcodeproj \
+            -scheme Ukolnicek \
+            -destination "id=$IPHONE_ID" \
+            -derivedDataPath build/dd-sim \
+            -resultBundlePath build/Testy-iPhone.xcresult \
+            | $FORMAT
+
+      - name: Testy na iPadu (UI)
+        if: success() || failure()
+        run: |
+          set -o pipefail
+          FORMAT=cat
+          command -v xcbeautify >/dev/null && FORMAT="xcbeautify --renderer github-actions"
+          xcodebuild test-without-building \
+            -project Ukolnicek.xcodeproj \
+            -scheme Ukolnicek \
+            -destination "id=$IPAD_ID" \
+            -only-testing:UkolnicekUITests \
+            -derivedDataPath build/dd-sim \
+            -resultBundlePath build/Testy-iPad.xcresult \
             | $FORMAT
 
       - name: Exportovat snímky obrazovky
         if: always()
         run: |
-          if [ -d build/Testy.xcresult ]; then
-            xcrun xcresulttool export attachments \
-              --path build/Testy.xcresult --output-path build/prilohy \
-              && python3 ci/export_snimky.py build/prilohy build/screenshots \
-              || echo "Export příloh selhal"
-          fi
+          for zarizeni in iPhone iPad; do
+            VYSLEDEK="build/Testy-$zarizeni.xcresult"
+            if [ -d "$VYSLEDEK" ]; then
+              xcrun xcresulttool export attachments \
+                --path "$VYSLEDEK" --output-path "build/prilohy-$zarizeni" \
+                && python3 ci/export_snimky.py "build/prilohy-$zarizeni" build/screenshots \
+                || echo "Export příloh ($zarizeni) selhal"
+            fi
+          done
 
       - name: Nahrát snímky
         if: always()
@@ -87,7 +121,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: xcresult
-          path: build/Testy.xcresult
+          path: build/Testy-*.xcresult
           if-no-files-found: ignore
 
       - name: Sestavit pro zařízení bez podpisu
@@ -96,8 +130,8 @@ jobs:
           FORMAT=cat
           command -v xcbeautify >/dev/null && FORMAT="xcbeautify --renderer github-actions"
           xcodebuild build \
-            -project TonikDenik.xcodeproj \
-            -scheme TonikDenik \
+            -project Ukolnicek.xcodeproj \
+            -scheme Ukolnicek \
             -configuration Release \
             -sdk iphoneos \
             -destination 'generic/platform=iOS' \
@@ -105,19 +139,19 @@ jobs:
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
             | $FORMAT
 
-      - name: Zabalit TonikDenik.ipa
+      - name: Zabalit Ukolnicek.ipa
         run: |
-          APP=build/dd-device/Build/Products/Release-iphoneos/TonikDenik.app
+          APP=build/dd-device/Build/Products/Release-iphoneos/Ukolnicek.app
           test -d "$APP"
           mkdir -p build/ipa/Payload
           cp -R "$APP" build/ipa/Payload/
-          (cd build/ipa && zip -qry ../TonikDenik.ipa Payload)
-          ls -lh build/TonikDenik.ipa
+          (cd build/ipa && zip -qry ../Ukolnicek.ipa Payload)
+          ls -lh build/Ukolnicek.ipa
           /usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' "$APP/Info.plist"
 
       - name: Nahrát ipa
         uses: actions/upload-artifact@v4
         with:
           name: ipa
-          path: build/TonikDenik.ipa
+          path: build/Ukolnicek.ipa
           if-no-files-found: error

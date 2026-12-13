@@ -1,10 +1,10 @@
 import XCTest
-@testable import TonikDenik
+@testable import Ukolnicek
 
-final class KostraTests: XCTestCase {
+final class ZakladTests: XCTestCase {
     func testZobrazovanyNazevAplikace() {
         let nazev = Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String
-        XCTAssertEqual(nazev, "Toníkův deník")
+        XCTAssertEqual(nazev, "Úkolníček")
     }
 
     func testPopiskyOpravneniJsouVyplnene() {
@@ -12,5 +12,10 @@ final class KostraTests: XCTestCase {
             let text = Bundle.main.object(forInfoDictionaryKey: klic) as? String
             XCTAssertFalse((text ?? "").isEmpty, "Chybí \(klic)")
         }
+    }
+
+    func testVychoziPredmetyMajiUnikatniId() {
+        let id = Set(Predmet.vychozi.map(\.id))
+        XCTAssertEqual(id.count, Predmet.vychozi.count)
     }
 }

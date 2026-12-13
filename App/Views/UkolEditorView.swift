@@ -1,0 +1,253 @@
+import SwiftUI
+
+/// Nový úkol nebo úprava existujícího.
+struct UkolEditorView: View {
+    let puvodni: Ukol?
+
+    @Environment(Denik.self) private var denik
+    @Environment(\.dismiss) private var dismiss
+    @AppStorage("diktovani.jazyk") private var vychoziJazyk = "cs-CZ"
+
+    @State private var text: String
+    @State private var vytvoreno: Date?
+    @State private var predmetId: UUID?
+    @State private var termin: Date?
+    @State private var jazyk: String?
+    @State private var vyberPredmetu = false
+    @State private var vyberData = false
+    @State private var zvoleneDatum = Date.now
+    @FocusState private var psani: Bool
+
+    init(ukol: Ukol?) {
+        puvodni = ukol
+        _text = State(initialValue: ukol?.text ?? "")
+        _vytvoreno = State(initialValue: ukol?.vytvoreno)
+        _predmetId = State(initialValue: ukol?.predmetId)
+        _termin = State(initialValue: ukol?.termin)
+    }
+
+    private var cistyText: String {
+        text.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var jeCestina: Bool {
+        (jazyk ?? vychoziJazyk) != "en-US"
+    }
+
+    var body: some View {
+        NavigationStack {
+            VStack(alignment: .leading, spacing: 12) {
+                pole
+                Text(vytvoreno.map { "Napsáno " + CasoveStitky.datumCas($0) } ?? " ")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("editor.cas")
+
+                HStack(spacing: 8) {
+                    predmetCip
+                    terminCip
+                }
+
+                HStack(spacing: 10) {
+                    mikrofon
+                    prepinacJazyka
+                    tlacitkoUlozit
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(16)
+            .background(Styl.pozadi)
+            .navigationTitle(puvodni == nil ? "Nový úkol" : "Upravit úkol")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Zrušit") { dismiss() }
+                        .accessibilityIdentifier("editor.zrusit")
+                }
+            }
+            .onAppear {
+                if puvodni == nil { psani = true }
+            }
+            .onChange(of: text) { _, novy in
+                // Čas zápisu se vyplní při prvním znaku a už se nemění.
+                if vytvoreno == nil, !novy.isEmpty {
+                    vytvoreno = Date.now.naSekundy
+                }
+            }
+            .sheet(isPresented: $vyberPredmetu) {
+                PredmetVyberView(predmety: denik.predmety, vybrany: $predmetId)
+                    .presentationDetents([.medium, .large])
+            }
+            .sheet(isPresented: $vyberData) {
+                vyberDataList
+            }
+        }
+        .tint(.primary)
+    }
+
+    // MARK: - Části
+
+    private var pole: some View {
+        ZStack(alignment: .topLeading) {
+            TextEditor(text: $text)
+                .focused($psani)
+                .font(.body)
+                .scrollContentBackground(.hidden)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 6)
+                .accessibilityIdentifier("editor.text")
+                .accessibilityLabel("Text úkolu")
+            if text.isEmpty {
+                Text("Napiš úkol nebo použij mikrofon")
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 13)
+                    .padding(.vertical, 14)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+        }
+        .frame(minHeight: 120, maxHeight: 260)
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Styl.linka, lineWidth: 1))
+    }
+
+    private var predmetCip: some View {
+        Button {
+            vyberPredmetu = true
+        } label: {
+            Cip(text: denik.predmet(predmetId)?.nazev ?? "Předmět", vybrany: predmetId != nil)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("editor.predmet")
+        .accessibilityHint("Vybere předmět úkolu")
+    }
+
+    private var terminCip: some View {
+        Menu {
+            Button("Dnes") { termin = CasoveStitky.den(za: 0, od: .now) }
+            Button("Zítra") { termin = CasoveStitky.den(za: 1, od: .now) }
+            Button("Vybrat datum…") {
+                zvoleneDatum = termin ?? CasoveStitky.den(za: 1, od: .now)
+                vyberData = true
+            }
+            Button("Bez termínu") { termin = nil }
+        } label: {
+            Cip(
+                text: termin.map { "Na kdy: " + CasoveStitky.terminKratce($0, ted: .now) } ?? "Na kdy",
+                vybrany: termin != nil
+            )
+        }
+        .accessibilityIdentifier("editor.nakdy")
+    }
+
+    private var mikrofon: some View {
+        Button {
+            // Diktování přibude v Milníku 4.
+        } label: {
+            Image(systemName: "mic")
+                .font(.title2)
+                .frame(width: 52, height: 52)
+                .overlay(Circle().stroke(Styl.linka, lineWidth: 1))
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .disabled(true)
+        .opacity(0.4)
+        .accessibilityLabel("Diktovat")
+        .accessibilityHint("Diktování zatím není k dispozici")
+    }
+
+    private var prepinacJazyka: some View {
+        Button {
+            jazyk = jeCestina ? "en-US" : "cs-CZ"
+        } label: {
+            HStack(spacing: 4) {
+                Text("CZ")
+                    .fontWeight(jeCestina ? .bold : .regular)
+                    .foregroundStyle(jeCestina ? Color.primary : Color.secondary)
+                Text("|").foregroundStyle(.secondary)
+                Text("EN")
+                    .fontWeight(jeCestina ? .regular : .bold)
+                    .foregroundStyle(jeCestina ? Color.secondary : Color.primary)
+            }
+            .font(.footnote)
+            .padding(.horizontal, 10)
+            .frame(minHeight: 44)
+            .overlay(RoundedRectangle(cornerRadius: 10).stroke(Styl.linka, lineWidth: 1))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(jeCestina ? "Jazyk diktování: čeština" : "Jazyk diktování: angličtina")
+        .accessibilityHint("Klepnutím přepnete jazyk")
+    }
+
+    private var tlacitkoUlozit: some View {
+        Button(action: ulozit) {
+            Text("Uložit")
+                .font(.headline)
+                .frame(maxWidth: .infinity, minHeight: 52)
+                .foregroundStyle(Styl.pozadi)
+                .background(RoundedRectangle(cornerRadius: 12).fill(Color.primary))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(cistyText.isEmpty)
+        .opacity(cistyText.isEmpty ? 0.4 : 1)
+        .accessibilityIdentifier("editor.ulozit")
+    }
+
+    private var vyberDataList: some View {
+        NavigationStack {
+            VStack {
+                DatePicker(
+                    "Termín",
+                    selection: $zvoleneDatum,
+                    in: CasoveStitky.den(za: 0, od: .now)...,
+                    displayedComponents: .date
+                )
+                .datePickerStyle(.graphical)
+                .environment(\.locale, Locale(identifier: "cs_CZ"))
+                .padding()
+                Spacer(minLength: 0)
+            }
+            .navigationTitle("Na kdy")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Zrušit") { vyberData = false }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Hotovo") {
+                        termin = CasoveStitky.kalendar.startOfDay(for: zvoleneDatum)
+                        vyberData = false
+                    }
+                }
+            }
+        }
+        .tint(.primary)
+    }
+
+    // MARK: - Akce
+
+    private func ulozit() {
+        let ted = Date.now.naSekundy
+        if var ukol = puvodni {
+            if ukol.text != cistyText {
+                ukol.upravenText = ted
+            }
+            ukol.text = cistyText
+            ukol.predmetId = predmetId
+            ukol.termin = termin
+            ukol.upraveno = ted
+            denik.uloz(ukol)
+        } else {
+            denik.uloz(Ukol(
+                text: cistyText,
+                predmetId: predmetId,
+                termin: termin,
+                vytvoreno: vytvoreno ?? ted,
+                upraveno: ted
+            ))
+        }
+        dismiss()
+    }
+}
