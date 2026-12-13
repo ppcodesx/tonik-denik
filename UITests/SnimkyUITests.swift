@@ -71,6 +71,29 @@ final class SnimkyUITests: XCTestCase {
         snimek("09-Nastaveni", app: app)
     }
 
+    /// Úvodní výběr složky a nabídka rozepsaného úkolu z jiného zařízení.
+    @MainActor
+    func testUvodAKoncept() throws {
+        let app = XCUIApplication()
+        app.launchArguments += ["-uitest", "-uitest-uvod", "-uitest-koncept", "-uitest-cas", "2026-12-16T09:00:00Z"]
+        app.launchEnvironment["TZ"] = "Europe/Prague"
+        app.launch()
+
+        let jenZarizeni = app.buttons["Zatím jen v tomto zařízení"]
+        XCTAssertTrue(jenZarizeni.waitForExistence(timeout: 20))
+        snimek("00-UvodSlozka", app: app)
+        jenZarizeni.tap()
+
+        XCTAssertTrue(app.buttons["denik.novy"].waitForExistence(timeout: 5))
+        app.buttons["denik.novy"].tap()
+        let pokracovat = app.buttons["editor.pokracovat"]
+        XCTAssertTrue(pokracovat.waitForExistence(timeout: 5))
+        snimek("02b-NabidkaKonceptu", app: app)
+        pokracovat.tap()
+        XCTAssertTrue(prvek(obsahujici: "Přinést kartičky se slovíčky", v: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(prvek(obsahujici: "Angličtina", v: app).exists)
+    }
+
     @MainActor
     private func prvek(obsahujici text: String, v app: XCUIApplication) -> XCUIElement {
         app.descendants(matching: .any)

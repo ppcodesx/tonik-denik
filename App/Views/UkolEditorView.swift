@@ -18,6 +18,9 @@ struct UkolEditorView: View {
     @State private var zvoleneDatum = Cas.ted()
     /// Termín nastavil uživatel ručně, výběr předmětu ho už nepřepíše.
     @State private var terminRucne = false
+    @State private var potvrditZruseni = false
+    /// Nabídka konceptu už byla přijata nebo odmítnuta.
+    @State private var konceptVyrizen = false
     @FocusState private var psani: Bool
 
     init(ukol: Ukol?) {
@@ -40,6 +43,9 @@ struct UkolEditorView: View {
     var body: some View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 12) {
+                if let koncept = nabizenyKoncept {
+                    nabidkaKonceptu(koncept)
+                }
                 pole
                 Text(vytvoreno.map { "Napsáno " + CasoveStitky.datumCas($0) } ?? " ")
                     .font(.footnote)
@@ -64,7 +70,7 @@ struct UkolEditorView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Zrušit") { dismiss() }
+                    Button("Zrušit") { zrusit() }
                         .accessibilityIdentifier("editor.zrusit")
                 }
             }
@@ -76,6 +82,26 @@ struct UkolEditorView: View {
                 if vytvoreno == nil, !novy.isEmpty {
                     vytvoreno = Cas.ted().naSekundy
                 }
+            }
+            .task(id: KonceptKlic(text: text, predmetId: predmetId, termin: termin)) {
+                // Rozepsaný nový úkol se průběžně ukládá, aby šlo pokračovat na jiném zařízení.
+                guard puvodni == nil, !cistyText.isEmpty else { return }
+                try? await Task.sleep(for: .seconds(1))
+                guard !Task.isCancelled else { return }
+                ulozKoncept()
+            }
+            .confirmationDialog("Zahodit rozepsaný úkol?", isPresented: $potvrditZruseni, titleVisibility: .visible) {
+                Button("Zahodit", role: .destructive) {
+                    denik.smazKoncept()
+                    dismiss()
+                }
+                Button("Ponechat rozepsaný") {
+                    ulozKoncept()
+                    dismiss()
+                }
+                Button("Pokračovat v psaní", role: .cancel) {}
+            } message: {
+                Text("Rozepsaný úkol můžete ponechat a dokončit později, i na jiném zařízení.")
             }
             .sheet(isPresented: $vyberPredmetu) {
                 PredmetVyberView(vybrany: predmetId, navrh: denik.logika.navrh(ted: Cas.ted())) { id in
@@ -237,6 +263,83 @@ struct UkolEditorView: View {
         .tint(.primary)
     }
 
+    // MARK: - Koncept
+
+    private struct KonceptKlic: Equatable {
+        let text: String
+        let predmetId: UUID?
+        let termin: Date?
+    }
+
+    private var nabizenyKoncept: Koncept? {
+        guard puvodni == nil, !konceptVyrizen, text.isEmpty,
+              let koncept = denik.koncept,
+              !koncept.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        return koncept
+    }
+
+    private func nabidkaKonceptu(_ koncept: Koncept) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Rozepsaný úkol (\(koncept.zarizeni), \(CasoveStitky.datumCas(koncept.upraveno)))")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+            Text(koncept.text)
+                .lineLimit(2)
+            HStack(spacing: 10) {
+                Button {
+                    pokracujVKonceptu(koncept)
+                } label: {
+                    Text("Pokračovat v rozepsaném úkolu")
+                        .font(.subheadline.weight(.semibold))
+                        .padding(.horizontal, 14)
+                        .frame(minHeight: 44)
+                        .foregroundStyle(Styl.pozadi)
+                        .background(Capsule().fill(Color.primary))
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("editor.pokracovat")
+                Button("Zahodit") {
+                    denik.smazKoncept()
+                    konceptVyrizen = true
+                }
+                .frame(minHeight: 44)
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.primary, lineWidth: 1))
+        .accessibilityElement(children: .contain)
+    }
+
+    private func pokracujVKonceptu(_ koncept: Koncept) {
+        text = koncept.text
+        predmetId = koncept.predmetId
+        termin = koncept.termin
+        terminRucne = koncept.termin != nil
+        vytvoreno = koncept.vytvoreno ?? Cas.ted().naSekundy
+        konceptVyrizen = true
+    }
+
+    private func ulozKoncept() {
+        guard puvodni == nil, !cistyText.isEmpty else { return }
+        denik.ulozKoncept(Koncept(
+            text: text,
+            predmetId: predmetId,
+            termin: termin,
+            vytvoreno: vytvoreno,
+            upraveno: Cas.ted().naSekundy,
+            zarizeni: Denik.typZarizeni
+        ))
+    }
+
+    private func zrusit() {
+        if puvodni == nil && !cistyText.isEmpty {
+            potvrditZruseni = true
+        } else {
+            dismiss()
+        }
+    }
+
     // MARK: - Akce
 
     private var pristiHodina: Date? {
@@ -275,6 +378,7 @@ struct UkolEditorView: View {
                 vytvoreno: vytvoreno ?? ted,
                 upraveno: ted
             ))
+            denik.smazKoncept()
         }
         dismiss()
     }

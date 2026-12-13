@@ -20,7 +20,10 @@ enum EditorCil: Identifiable {
 /// Úvodní obrazovka: seznam úkolů.
 struct RootView: View {
     @Environment(Denik.self) private var denik
+    @Environment(\.scenePhase) private var scenePhase
     @State private var editor: EditorCil?
+    @AppStorage("uvod.zobrazen") private var uvodZobrazen = false
+    @State private var uvod = false
 
     var body: some View {
         NavigationStack {
@@ -58,6 +61,27 @@ struct RootView: View {
                 }
         }
         .tint(.primary)
+        .onChange(of: scenePhase) { _, faze in
+            if faze == .active { denik.obnov() }
+        }
+        .task {
+            // Dokud je aplikace otevřená, každých 30 sekund načíst změny z jiných zařízení.
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(30))
+                if scenePhase == .active { denik.obnov() }
+            }
+        }
+        .onAppear {
+            let argumenty = ProcessInfo.processInfo.arguments
+            let testy = argumenty.contains("-uitest")
+            if (!uvodZobrazen && !testy && denik.nazevSlozky == nil) || argumenty.contains("-uitest-uvod") {
+                uvod = true
+            }
+        }
+        .sheet(isPresented: $uvod, onDismiss: { uvodZobrazen = true }) {
+            UvodSlozkaView()
+                .environment(denik)
+        }
         .fullScreenCover(item: $editor) { cil in
             Group {
                 switch cil {
@@ -79,6 +103,30 @@ struct RootView: View {
 
     @ViewBuilder
     private var obsah: some View {
+        VStack(spacing: 0) {
+            if let problem = denik.chybaSlozky {
+                NavigationLink(value: Cil.nastaveni) {
+                    HStack(alignment: .top, spacing: 10) {
+                        Image(systemName: "exclamationmark.triangle")
+                            .accessibilityHidden(true)
+                        Text(problem + " Úkoly se zatím ukládají jen do tohoto zařízení.")
+                            .font(.footnote)
+                            .multilineTextAlignment(.leading)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(12)
+                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.primary, lineWidth: 1))
+                    .padding(.horizontal, 16)
+                    .padding(.top, 4)
+                }
+                .buttonStyle(.plain)
+            }
+            seznam
+        }
+    }
+
+    @ViewBuilder
+    private var seznam: some View {
         let ukoly = denik.viditelne
         if ukoly.isEmpty {
             VStack(spacing: 12) {

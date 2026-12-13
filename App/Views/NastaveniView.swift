@@ -4,8 +4,20 @@ import UniformTypeIdentifiers
 struct NastaveniView: View {
     @Environment(Denik.self) private var denik
     @AppStorage("diktovani.jazyk") private var jazyk = "cs-CZ"
-    @State private var vybratSoubor = false
+    @State private var rezim: VyberSouboru = .csv
+    @State private var zobrazitVyber = false
     @State private var nahled: CSVNahled?
+
+    enum VyberSouboru {
+        case csv, slozka
+
+        var typy: [UTType] {
+            switch self {
+            case .csv: return [.commaSeparatedText, .plainText, .text]
+            case .slozka: return [.folder]
+            }
+        }
+    }
 
     var body: some View {
         Form {
@@ -15,7 +27,8 @@ struct NastaveniView: View {
                 }
                 .accessibilityIdentifier("nastaveni.upravitRozvrh")
                 Button {
-                    vybratSoubor = true
+                    rezim = .csv
+                    zobrazitVyber = true
                 } label: {
                     HStack {
                         Text("Importovat z CSV")
@@ -28,8 +41,28 @@ struct NastaveniView: View {
                 .accessibilityIdentifier("nastaveni.importCSV")
             }
             Section {
-                LabeledContent("Složka", value: "jen v tomto zařízení")
-                LabeledContent("Poslední synchronizace", value: "zatím nebyla")
+                LabeledContent("Složka", value: denik.nazevSlozky ?? "jen v tomto zařízení")
+                    .accessibilityIdentifier("nastaveni.slozka")
+                if let problem = denik.chybaSlozky {
+                    Text(problem)
+                        .font(.footnote)
+                }
+                Button {
+                    rezim = .slozka
+                    zobrazitVyber = true
+                } label: {
+                    Text(denik.nazevSlozky == nil ? "Vybrat složku…" : "Změnit složku…")
+                }
+                .accessibilityIdentifier("nastaveni.vybratSlozku")
+                if denik.nazevSlozky != nil {
+                    TimelineView(.periodic(from: .now, by: 15)) { _ in
+                        LabeledContent("Poslední synchronizace", value: posledniSynchronizace)
+                    }
+                    if denik.stahuje > 0 {
+                        LabeledContent("Stahuje se z iCloudu", value: "\(denik.stahuje)")
+                    }
+                    Button("Synchronizovat teď") { denik.obnov() }
+                }
             } header: {
                 Text("Úložiště a synchronizace")
             } footer: {
@@ -48,12 +81,16 @@ struct NastaveniView: View {
         .navigationTitle("Nastavení")
         .navigationBarTitleDisplayMode(.inline)
         .fileImporter(
-            isPresented: $vybratSoubor,
-            allowedContentTypes: [.commaSeparatedText, .plainText, .text]
+            isPresented: $zobrazitVyber,
+            allowedContentTypes: rezim.typy
         ) { vysledek in
             switch vysledek {
             case .success(let url):
-                nahled = CSVNahled(nazevSouboru: url.lastPathComponent, vysledek: nactiCSV(url))
+                if rezim == .slozka {
+                    denik.pouzijSlozku(url)
+                } else {
+                    nahled = CSVNahled(nazevSouboru: url.lastPathComponent, vysledek: nactiCSV(url))
+                }
             case .failure(let chyba):
                 denik.chyba = "Soubor se nepodařilo otevřít. \(chyba.localizedDescription)"
             }
@@ -72,6 +109,16 @@ struct NastaveniView: View {
         } catch {
             return RozvrhCSV.Vysledek(chyby: [.init(cisloRadku: 0, popis: "Soubor nejde přečíst. \(error.localizedDescription)")])
         }
+    }
+
+    private var posledniSynchronizace: String {
+        guard let kdy = denik.posledniSynchronizace else { return "zatím nebyla" }
+        let vterin = Cas.ted().timeIntervalSince(kdy)
+        if vterin < 60 { return "právě teď" }
+        let formatovac = RelativeDateTimeFormatter()
+        formatovac.locale = Locale(identifier: "cs_CZ")
+        formatovac.unitsStyle = .full
+        return formatovac.localizedString(for: kdy, relativeTo: Cas.ted())
     }
 
     private var verze: String {

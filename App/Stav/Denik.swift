@@ -1,26 +1,37 @@
 import Foundation
 import Observation
+import UIKit
 
-/// Stav aplikace pro obrazovky: úkoly a rozvrh. Čte a zapisuje přes úložiště.
+typealias Uloziste = UkolRepository & RozvrhRepository & KonceptRepository
+
+/// Stav aplikace pro obrazovky: úkoly, rozvrh, koncept a synchronizace se složkou.
 @MainActor
 @Observable
 final class Denik {
     private(set) var ukoly: [Ukol] = []
     private(set) var rozvrh: Rozvrh = .vychozi()
+    /// Rozepsaný úkol ve sdílené složce (z tohoto nebo jiného zařízení).
+    private(set) var koncept: Koncept?
+    /// Název vybrané složky, `nil` = data jsou jen v tomto zařízení.
+    private(set) var nazevSlozky: String?
+    private(set) var posledniSynchronizace: Date?
+    /// Kolik souborů iCloud ještě stahuje.
+    private(set) var stahuje = 0
+    /// Problém se složkou (zobrazí se v seznamu a v Nastavení).
+    var chybaSlozky: String?
     /// Text chyby pro uživatele (zobrazí se jako upozornění).
     var chyba: String?
 
-    @ObservationIgnored private let repo: UkolRepository
-    @ObservationIgnored private let rozvrhRepo: RozvrhRepository
+    @ObservationIgnored private var repo: Uloziste
 
-    init(repo: UkolRepository, rozvrhRepo: RozvrhRepository) {
+    init(repo: Uloziste, nazevSlozky: String? = nil) {
         self.repo = repo
-        self.rozvrhRepo = rozvrhRepo
-        nacti()
+        self.nazevSlozky = nazevSlozky
+        obnov()
     }
 
     convenience init(uloziste: SouborovyUkolRepository) {
-        self.init(repo: uloziste, rozvrhRepo: uloziste)
+        self.init(repo: uloziste)
     }
 
     var predmety: [Predmet] { rozvrh.predmety }
@@ -36,20 +47,68 @@ final class Denik {
         rozvrh.predmet(id)
     }
 
-    func nacti() {
+    // MARK: - Synchronizace
+
+    /// Načte data ze složky a sloučí je s tím, co je v paměti (novější verze vyhrává).
+    func obnov() {
         do {
-            ukoly = try repo.nactiVse()
+            let vysledek = Slucovani.sluc(pamet: ukoly, disk: try repo.nactiVse())
+            for ukol in vysledek.kZapisu {
+                try repo.uloz(ukol)
+            }
+            if vysledek.ukoly != ukoly {
+                ukoly = vysledek.ukoly
+            }
             try repo.vycistiSmazane(pred: Cas.ted().addingTimeInterval(-30 * 24 * 3600))
         } catch {
             chyba = "Úkoly se nepodařilo načíst. \(error.localizedDescription)"
         }
         do {
-            if let ulozeny = try rozvrhRepo.nactiRozvrh() {
-                rozvrh = ulozeny
-            }
+            let (novy, zapsat) = Slucovani.sluc(pamet: rozvrh, disk: try repo.nactiRozvrh())
+            if zapsat { try repo.ulozRozvrh(novy) }
+            if novy != rozvrh { rozvrh = novy }
         } catch {
             chyba = "Rozvrh se nepodařilo načíst. \(error.localizedDescription)"
         }
+        let novyKoncept = repo.nactiKoncept()
+        if novyKoncept != koncept { koncept = novyKoncept }
+        stahuje = (repo as? SouborovyUkolRepository)?.cekajiNaStazeni ?? 0
+        posledniSynchronizace = Cas.ted()
+    }
+
+    /// Začne používat vybranou složku: uloží přístup, přenese do ní data a dál ukládá tam.
+    func pouzijSlozku(_ url: URL) {
+        do {
+            let pristupna = try SdilenaSlozka.uloz(url)
+            let nove = SouborovyUkolRepository(slozka: pristupna)
+            if let stare = repo as? SouborovyUkolRepository, stare.slozka.standardizedFileURL != pristupna.standardizedFileURL {
+                // Z lokální složky se data přesunou, z jiné sdílené složky jen zkopírují.
+                try stare.prenes(do: nove, smazatZdroj: nazevSlozky == nil)
+            }
+            repo = nove
+            nazevSlozky = SdilenaSlozka.nazev
+            chybaSlozky = nil
+            ukoly = []
+            obnov()
+        } catch {
+            chyba = "Složku se nepodařilo použít. \(error.localizedDescription)"
+        }
+    }
+
+    // MARK: - Koncept
+
+    func ulozKoncept(_ novy: Koncept) {
+        try? repo.ulozKoncept(novy)
+        koncept = novy
+    }
+
+    func smazKoncept() {
+        repo.smazKoncept()
+        koncept = nil
+    }
+
+    static var typZarizeni: String {
+        UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone"
     }
 
     // MARK: - Úkoly
@@ -91,7 +150,7 @@ final class Denik {
         guard novy != rozvrh else { return }
         novy.upraveno = ted.naSekundy
         do {
-            try rozvrhRepo.ulozRozvrh(novy)
+            try repo.ulozRozvrh(novy)
             rozvrh = novy
         } catch {
             chyba = "Rozvrh se nepodařilo uložit. \(error.localizedDescription)"
@@ -100,20 +159,43 @@ final class Denik {
 }
 
 extension Denik {
-    /// Pro UI testy (`-uitest`) dočasná složka s ukázkovými daty, jinak lokální úložiště.
+    /// Pro UI testy (`-uitest`) dočasná složka s ukázkovými daty. Jinak vybraná složka,
+    /// a pokud není vybraná nebo dostupná, lokální úložiště v zařízení.
     static func podleProstredi() -> Denik {
         let argumenty = ProcessInfo.processInfo.arguments
-        guard argumenty.contains("-uitest") else {
-            return Denik(uloziste: SouborovyUkolRepository.lokalni())
+        if argumenty.contains("-uitest") {
+            let slozka = FileManager.default.temporaryDirectory
+                .appendingPathComponent("uitest-\(UUID().uuidString)", isDirectory: true)
+            let uloziste = SouborovyUkolRepository(slozka: slozka)
+            for ukol in ukazkoveUkoly() {
+                try? uloziste.uloz(ukol)
+            }
+            try? uloziste.ulozRozvrh(ukazkovyRozvrh())
+            if argumenty.contains("-uitest-koncept") {
+                try? uloziste.ulozKoncept(Koncept(
+                    text: "Přinést kartičky se slovíčky",
+                    predmetId: Predmet.vychozi[2].id,
+                    upraveno: Cas.ted().naSekundy,
+                    zarizeni: "iPad"
+                ))
+            }
+            return Denik(uloziste: uloziste)
         }
-        let slozka = FileManager.default.temporaryDirectory
-            .appendingPathComponent("uitest-\(UUID().uuidString)", isDirectory: true)
-        let uloziste = SouborovyUkolRepository(slozka: slozka)
-        for ukol in ukazkoveUkoly() {
-            try? uloziste.uloz(ukol)
+
+        let lokalni = SouborovyUkolRepository.lokalni()
+        do {
+            if let url = try SdilenaSlozka.obnov() {
+                let sdilene = SouborovyUkolRepository(slozka: url)
+                // Co se uložilo lokálně, když složka nebyla dostupná, se přesune do ní.
+                try? lokalni.prenes(do: sdilene, smazatZdroj: true)
+                return Denik(repo: sdilene, nazevSlozky: SdilenaSlozka.nazev)
+            }
+            return Denik(repo: lokalni)
+        } catch {
+            let denik = Denik(repo: lokalni)
+            denik.chybaSlozky = error.localizedDescription
+            return denik
         }
-        try? uloziste.ulozRozvrh(ukazkovyRozvrh())
-        return Denik(uloziste: uloziste)
     }
 
     static func ukazkoveUkoly() -> [Ukol] {
