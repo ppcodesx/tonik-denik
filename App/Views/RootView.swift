@@ -155,7 +155,7 @@ struct RootView: View {
             .safeAreaInset(edge: .bottom) {
                 HStack {
                     Spacer()
-                    novyUkolTlacitko
+                    novyUkolTlacitko()
                 }
                 .padding(.horizontal, 16)
                 .padding(.bottom, 8)
@@ -192,7 +192,7 @@ struct RootView: View {
             Text("Vyberte úkol vlevo, nebo napište nový.")
                 .font(.headline)
                 .multilineTextAlignment(.center)
-            novyUkolTlacitko
+            novyUkolTlacitko(id: "detail.novy")
                 .padding(.top, 8)
         }
         .padding(24)
@@ -275,7 +275,7 @@ struct RootView: View {
         }
     }
 
-    private var novyUkolTlacitko: some View {
+    private func novyUkolTlacitko(id: String = "denik.novy") -> some View {
         Button {
             otevriNovy()
         } label: {
@@ -288,7 +288,7 @@ struct RootView: View {
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-        .accessibilityIdentifier("denik.novy")
+        .accessibilityIdentifier(id)
     }
 }
 
