@@ -192,6 +192,8 @@ struct RootView: View {
             Text("Vyberte úkol vlevo, nebo napište nový.")
                 .font(.headline)
                 .multilineTextAlignment(.center)
+            novyUkolTlacitko
+                .padding(.top, 8)
         }
         .padding(24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
