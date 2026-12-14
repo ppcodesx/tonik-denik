@@ -1,14 +1,383 @@
 {
   "sourceLanguage" : "cs",
   "strings" : {
+    "" : {
+
+    },
+    "%@, %lld. hodina, %@, %@" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@, %2$lld. hodina, %3$@, %4$@"
+          }
+        }
+      }
+    },
+    "%lld" : {
+
+    },
+    "%lld. hodina" : {
+
+    },
+    "%lld. hodina, %@" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld. hodina, %2$@"
+          }
+        }
+      }
+    },
+    "Angličtina" : {
+
+    },
+    "Bez termínu" : {
+
+    },
+    "CZ" : {
+
+    },
+    "Chyby v souboru: %lld" : {
+
+    },
+    "Další předměty" : {
+
+    },
+    "Den" : {
+
+    },
     "Deník" : {
       "extractionState" : "manual"
+    },
+    "Diktovat" : {
+
+    },
+    "Diktování" : {
+
+    },
+    "Dnes" : {
+
+    },
+    "Do" : {
+
+    },
+    "EN" : {
+
+    },
+    "Formát souboru" : {
+
+    },
+    "Hodin v rozvrhu" : {
+
+    },
+    "Hodiny: %@" : {
+
+    },
+    "Hotovo" : {
+
+    },
+    "Import nahradí celý současný rozvrh. Úkoly se nezmění." : {
+
+    },
+    "Import rozvrhu" : {
+
+    },
+    "Importovat" : {
+
+    },
+    "Importovat z CSV" : {
+
+    },
+    "Jazyk diktování: angličtina" : {
+
+    },
+    "Jazyk diktování: čeština" : {
+
+    },
+    "Jiný čas jen v tento den" : {
+
+    },
+    "Kam ukládat úkoly?" : {
+
+    },
+    "Každý úkol je ve složce jako samostatný soubor. Aplikace nic jiného neodesílá ani nesbírá." : {
+
+    },
+    "Klepnutím na hodinu nastavíte předmět a čas od do. Čas platí pro všechny dny, pokud nezapnete „Jiný čas jen v tento den“." : {
+
+    },
+    "Klepnutím označíte jako splněné" : {
+
+    },
+    "Klepnutím přepnete jazyk" : {
+
+    },
+    "Klepnutím vrátíte mezi nesplněné" : {
+
+    },
+    "Konec hodiny musí být později než začátek." : {
+
     },
     "Kostra aplikace. Úkoly přibydou v dalším milníku." : {
       "extractionState" : "manual"
     },
+    "Kódování UTF-8, oddělovač středník. Dny Po, Út, St, Čt, Pá (i bez diakritiky)." : {
+
+    },
+    "Na kdy" : {
+
+    },
+    "Nadiktovaný text se připojí k úkolu" : {
+
+    },
+    "Napiš úkol nebo použij mikrofon" : {
+
+    },
+    "Nastavení" : {
+
+    },
+    "Navrženo podle rozvrhu" : {
+
+    },
+    "Nesplněno" : {
+
+    },
+    "Nové předměty" : {
+
+    },
+    "Nový předmět" : {
+
+    },
+    "Nový úkol" : {
+
+    },
+    "Nový úkol přidáte tlačítkem dole." : {
+
+    },
+    "Název předmětu" : {
+
+    },
+    "Něco se nepovedlo" : {
+
+    },
+    "OK" : {
+
+    },
+    "Od" : {
+
+    },
+    "Odebrat poslední hodinu" : {
+
+    },
+    "Opravte soubor a importujte ho znovu. Rozvrh zůstal beze změny." : {
+
+    },
+    "Otevře úkol k úpravě" : {
+
+    },
+    "Otevřít Nastavení" : {
+
+    },
+    "Pokračovat v psaní" : {
+
+    },
+    "Pokračovat v rozepsaném úkolu" : {
+
+    },
+    "Ponechat rozepsaný" : {
+
+    },
+    "Poslední synchronizace" : {
+
+    },
+    "Poslouchám. Diktování ukončíte klepnutím na mikrofon." : {
+
+    },
+    "Předmět" : {
+
+    },
+    "Předmět %@" : {
+
+    },
+    "Předmět s tímto názvem už existuje." : {
+
+    },
+    "Předmět zmizí z rozvrhu. Úkoly zůstanou, jen bez štítku předmětu." : {
+
+    },
+    "Předměty" : {
+
+    },
+    "Přidat hodinu" : {
+
+    },
+    "Přidat předmět" : {
+
+    },
+    "Příští hodina (%@)" : {
+
+    },
+    "Rozepsaný úkol (%@, %@)" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Rozepsaný úkol (%1$@, %2$@)"
+          }
+        }
+      }
+    },
+    "Rozepsaný úkol můžete ponechat a dokončit později, i na jiném zařízení." : {
+
+    },
+    "Rozvrh" : {
+
+    },
+    "Složka" : {
+
+    },
+    "Složku můžete vybrat nebo změnit kdykoli později v Nastavení." : {
+
+    },
+    "Složku vyberete jednou na každém zařízení. Každý úkol je jeden soubor, takže iPhone a iPad se doplňují." : {
+
+    },
+    "Smazat" : {
+
+    },
+    "Smazat předmět" : {
+
+    },
+    "Smazat předmět %@?" : {
+
+    },
+    "Soubor" : {
+
+    },
+    "Splněno" : {
+
+    },
+    "Stahuje se z iCloudu" : {
+
+    },
+    "Synchronizovat teď" : {
+
+    },
+    "Termín" : {
+
+    },
+    "Text úkolu" : {
+
+    },
+    "Ukončit diktování" : {
+
+    },
+    "Uložit" : {
+
+    },
+    "Upravit" : {
+
+    },
+    "Upravit předmět" : {
+
+    },
+    "Upravit rozvrh" : {
+
+    },
+    "Upravit rozvrh a předměty" : {
+
+    },
+    "Upravit úkol" : {
+
+    },
+    "Verze" : {
+
+    },
+    "Volno" : {
+
+    },
+    "Vyber předmět" : {
+
+    },
+    "Vybere předmět úkolu" : {
+
+    },
+    "Vyberte složku v iCloud Drive, například novou složku „Úkolníček“. Když stejnou složku vyberete i na druhém zařízení (iPhone, iPad), úkoly a rozvrh se mezi nimi budou samy doplňovat." : {
+
+    },
+    "Vyberte úkol vlevo, nebo napište nový." : {
+
+    },
+    "Vybrat datum…" : {
+
+    },
+    "Vybrat složku" : {
+
+    },
+    "Vybrat složku…" : {
+
+    },
+    "Výchozí jazyk" : {
+
+    },
+    "Zahodit" : {
+
+    },
+    "Zahodit rozepsaný úkol?" : {
+
+    },
+    "Zatím jen v tomto zařízení" : {
+
+    },
     "Zatím tu nejsou žádné úkoly" : {
       "extractionState" : "manual"
+    },
+    "Zavřít" : {
+
+    },
+    "Zkratka se zobrazuje v mřížce rozvrhu. Když ji nevyplníte, vytvoří se sama." : {
+
+    },
+    "Zkratka v rozvrhu" : {
+
+    },
+    "Změnit složku…" : {
+
+    },
+    "Zrušit" : {
+
+    },
+    "Zítra" : {
+
+    },
+    "den;hodina;predmet\nPo;1;Český jazyk\nPo;2;Matematika\nÚt;1;Angličtina" : {
+
+    },
+    "|" : {
+
+    },
+    "Úkolníček" : {
+
+    },
+    "Úložiště a synchronizace" : {
+
+    },
+    "Čas" : {
+
+    },
+    "Čas se změní jen pro %@. Ostatní dny zůstanou podle společného času." : {
+
+    },
+    "Čas se změní pro %lld. hodinu ve všech dnech, kde nemá vlastní čas." : {
+
+    },
+    "Čeština" : {
+
+    },
+    "Řádek %lld" : {
+
     }
   },
   "version" : "1.0"
