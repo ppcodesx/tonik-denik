@@ -21,6 +21,8 @@ for test in manifest:
         nazev = priloha.get("suggestedHumanReadableName") or soubor.name
         # "iPhone-01-Denik_0_<UUID>.png" -> "iPhone-01-Denik.png"
         nazev = re.sub(r"_\d+_[0-9A-Fa-f-]{36}(?=\.\w+$)", "", nazev)
+        # Znaky, které upload-artifact nepovolí (", :, <, >, |, *, ?, konce řádků).
+        nazev = re.sub(r'[":<>|*?\r\n]', "_", nazev)
         cesta = cil / nazev
         i = 2
         while cesta.exists():
